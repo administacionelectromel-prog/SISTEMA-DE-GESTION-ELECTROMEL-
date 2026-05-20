@@ -3,16 +3,111 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<!-- PWA fullscreen Android -->
 <meta name="theme-color" content="#1a1a1a">
+<meta name="mobile-web-app-capable" content="yes">
+<!-- iOS fullscreen -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ELECTROMEL">
-<meta name="mobile-web-app-capable" content="yes">
+<!-- Miscelánea -->
 <meta name="format-detection" content="telephone=no">
-<meta name="description" content="ELECTROMEL - Servicio Técnico de Soldadoras Inverter">
+<meta name="description" content="ELECTROMEL - ERP Taller Electromecánico">
 <title>ELECTROMEL - ERP</title>
 
-<!-- jsPDF + autotable desde CDN -->
+<!-- ── Manifest PWA inline (Blob) ──────────────────────────────────── -->
+<link id="pwa-manifest-link" rel="manifest">
+<script>
+(function() {
+  /* ══ Manifest PWA — display:standalone para fullscreen Android ══ */
+  var manifest = {
+    name: "ELECTROMEL ERP",
+    short_name: "ELECTROMEL",
+    description: "ERP para taller electromecánico",
+    start_url: "./",
+    scope: "./",
+    display: "standalone",
+    display_override: ["standalone", "minimal-ui"],
+    orientation: "portrait-primary",
+    background_color: "#0f0f0f",
+    theme_color: "#1a1a1a",
+    lang: "es-AR",
+    id: "electromel-erp-v1",
+    icons: [
+      {
+        src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%231a1a1a' rx='80'/%3E%3Cpolygon points='280,60 180,280 260,280 230,450 340,230 255,230' fill='%23e8a020'/%3E%3C/svg%3E",
+        sizes: "512x512",
+        type: "image/svg+xml",
+        purpose: "any"
+      },
+      {
+        src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' fill='%231a1a1a' rx='30'/%3E%3Cpolygon points='105,22 67,105 98,105 87,170 128,87 95,87' fill='%23e8a020'/%3E%3C/svg%3E",
+        sizes: "192x192",
+        type: "image/svg+xml",
+        purpose: "maskable"
+      }
+    ],
+    categories: ["business", "productivity"],
+    prefer_related_applications: false
+  };
+  try {
+    var mBlob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
+    document.getElementById("pwa-manifest-link").href = URL.createObjectURL(mBlob);
+  } catch(e) { /* silencioso */ }
+
+  /*
+   * ══ CACHE DE LIBRERÍAS CDN (sin Service Worker) ══════════════════
+   *
+   * Chrome no permite registrar SW desde blob: URLs — genera el error:
+   * "The URL protocol of the script ('blob-request://...') is not supported"
+   *
+   * Solución: usar la Cache API directamente desde la página principal.
+   * No requiere SW. Las libs quedan en caché del browser y se sirven
+   * desde ahí en la próxima carga, incluso offline.
+   *
+   * Limitación vs SW: no intercepta el fetch de forma transparente.
+   * La carga siempre intenta network-first. Si falla (offline), el
+   * browser usa su caché HTTP normal. Para las libs CDN esto es
+   * suficiente porque Chrome cachea agresivamente CORS con buenas
+   * cabeceras (las de cdnjs tienen max-age=1 año).
+   */
+  if (!("caches" in window)) return;
+
+  var CDN_CACHE = "electromel-cdn-v1";
+  var CDN_URLS = [
+    "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"
+  ];
+
+  /* Cachear libs diferidamente, cuando el browser esté idle */
+  function _cachearLibs() {
+    caches.open(CDN_CACHE).then(function(cache) {
+      CDN_URLS.forEach(function(url) {
+        cache.match(url).then(function(cached) {
+          if (!cached) {
+            /* No está en caché → intentar cachear ahora */
+            fetch(url, { mode: "cors" }).then(function(resp) {
+              if (resp && resp.ok) cache.put(url, resp);
+            }).catch(function() { /* offline — se cacheará la próxima vez */ });
+          }
+        });
+      });
+    }).catch(function() { /* caches API no disponible */ });
+  }
+
+  /* Esperar a que la página cargue para no competir con recursos críticos */
+  if (document.readyState === "complete") {
+    setTimeout(_cachearLibs, 2000);
+  } else {
+    window.addEventListener("load", function() {
+      setTimeout(_cachearLibs, 2000);
+    });
+  }
+})();
+</script>
+
+<!-- jsPDF + autotable + qrcode desde CDN -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
@@ -52,12 +147,9 @@
   /* Espacios y formas */
   --r-sm: 6px;
   --r:    10px;
-  --r-lg: 14px;
   --r-xl: 20px;
 
   /* Sombras */
-  --sh-1: 0 1px 2px rgba(0,0,0,0.4);
-  --sh-2: 0 2px 8px rgba(0,0,0,0.5);
   --sh-3: 0 8px 24px rgba(0,0,0,0.6);
 
   /* Z-index */
@@ -69,7 +161,6 @@
   /* Alturas fijas */
   --h-header:  56px;
   --h-nav:     64px;
-  --h-tabbar:  44px;
 
   /* Tipografía */
   --ff: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -200,13 +291,6 @@ input[type="number"] {
   overflow: hidden;
   position: relative;
   padding: 3px;
-}
-
-#header-logo .logo-placeholder {
-  font-size: 9px;
-  color: var(--texto-2);
-  font-weight: 700;
-  letter-spacing: 0.5px;
 }
 
 #header-logo img {
@@ -440,6 +524,7 @@ input[type="number"] {
 /* ── Form rows ───────────────────────────────────────────────── */
 .field {
   margin-bottom: 12px;
+  position: relative;
 }
 
 .field-label {
@@ -735,9 +820,6 @@ input[type="number"] {
 /* ── Dropdown de autocompletado de clientes ──────────────────── */
 /* El input del cliente está dentro de .field. El dropdown se ubica
    debajo del input con position absolute relativo al .field. */
-.field {
-  position: relative;
-}
 .autocomplete-dropdown {
   position: absolute;
   top: 100%;
@@ -793,9 +875,9 @@ input[type="number"] {
   border-radius: 50%;
   flex-shrink: 0;
 }
-.dot-verde    { background: var(--sem-verde); box-shadow: 0 0 6px rgba(76,175,125,0.5); }
-.dot-amarillo { background: var(--sem-amarillo); box-shadow: 0 0 6px rgba(232,160,32,0.5); }
-.dot-rojo     { background: var(--sem-rojo); box-shadow: 0 0 6px rgba(224,80,80,0.5); }
+.dot-verde    { background: var(--sem-verde); }
+.dot-amarillo { background: var(--sem-amarillo); }
+.dot-rojo     { background: var(--sem-rojo); }
 .dot-gris     { background: var(--sem-gris); }
 
 /* ── Badge ───────────────────────────────────────────────────── */
@@ -812,10 +894,6 @@ input[type="number"] {
   background: var(--surface-3);
   color: var(--texto-2);
 }
-
-.badge-acento { background: rgba(232,160,32,0.15); color: var(--acento); }
-.badge-exito  { background: rgba(76,175,125,0.15); color: var(--exito); }
-.badge-peligro{ background: rgba(224,80,80,0.15); color: var(--peligro); }
 
 /* ── Empty state ─────────────────────────────────────────────── */
 .empty {
@@ -2282,7 +2360,7 @@ input[type="number"] {
 .row-sb { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .col    { display: flex; flex-direction: column; gap: 8px; }
 .flex-1 { flex: 1; }
-.gap-2  { gap: 4px; }  .gap-4 { gap: 8px; }  .gap-6 { gap: 12px; }
+.gap-4  { gap: 8px; }
 .mt-2   { margin-top: 4px; }  .mt-4 { margin-top: 8px; }  .mt-6 { margin-top: 12px; } .mt-8 { margin-top: 16px; }
 .mb-2   { margin-bottom: 4px; } .mb-4 { margin-bottom: 8px; } .mb-6 { margin-bottom: 12px; } .mb-8 { margin-bottom: 16px; }
 .tac    { text-align: center; }
@@ -2300,6 +2378,45 @@ input[type="number"] {
 .mono   { font-family: var(--ff-mono); }
 .hide   { display: none !important; }
 .divider { height: 1px; background: var(--borde); margin: 12px 0; }
+
+/* ── Plantillas Inteligentes ─────────────────────────────────── */
+.plantilla-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--borde-2);
+  border-radius: var(--r-sm);
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.plantilla-chip:active { transform: scale(0.98); }
+.plantilla-chip.uso-alto { border-left: 3px solid var(--acento); }
+.plantilla-chip.uso-medio { border-left: 3px solid var(--info); }
+.plantilla-chip-texto {
+  flex: 1;
+  font-size: 13px;
+  color: var(--texto);
+  line-height: 1.4;
+  text-align: left;
+}
+.plantilla-chip-uso {
+  font-size: 10px;
+  color: var(--texto-2);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.plantilla-chip-del {
+  color: var(--peligro);
+  font-size: 16px;
+  padding: 2px 6px;
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+.plantilla-chip-del:active { opacity: 1; }
 
 </style>
 </head>
@@ -2332,7 +2449,7 @@ input[type="number"] {
       <!-- Buscador + filtros -->
       <div class="panel-topbar">
         <div class="panel-search">
-          <input type="text" id="panel-search" placeholder="🔍 Buscar por cliente, número o equipo..." oninput="renderPanelPrincipal()">
+          <input type="text" id="panel-search" placeholder="🔍 Buscar por cliente, número o equipo..." oninput="_onPanelSearch()">
         </div>
         <div class="panel-filtros" id="panel-filtros">
           <button class="panel-filtro active" data-filtro="TODOS" onclick="filtrarPanel('TODOS')">TODOS</button>
@@ -2589,7 +2706,7 @@ input[type="number"] {
       <div class="admin-section" data-collapsible="true" data-title="👤 Base de clientes">
         <div class="card">
           <div class="field mb-6">
-            <input type="text" id="clientes-search" placeholder="🔍 Buscar cliente..." oninput="renderAdminClientes()">
+            <input type="text" id="clientes-search" placeholder="🔍 Buscar cliente..." oninput="_onClientesSearch()">
           </div>
           <div id="admin-clientes-lista"></div>
         </div>
@@ -2859,23 +2976,6 @@ input[type="number"] {
         </div>
       </div>
 
-      <!-- ☁️ GOOGLE DRIVE -->
-      <div class="cfg-section" data-cfg-title="☁️ Google Drive (backup en la nube)">
-        <div class="dim txt-sm mb-6">⚠️ Integración preparada — la sincronización efectiva se habilita en versiones futuras.</div>
-        <div class="field">
-          <label class="field-label">API Key</label>
-          <input type="text" id="cfg-drive-key" placeholder="AIzaSy...">
-        </div>
-        <div class="field">
-          <label class="field-label">Client ID</label>
-          <input type="text" id="cfg-drive-clientid" placeholder="...apps.googleusercontent.com">
-        </div>
-        <div class="field">
-          <label class="field-label">Carpeta destino</label>
-          <input type="text" id="cfg-drive-folder" placeholder="ELECTROMEL_Backup">
-        </div>
-      </div>
-
       <!-- 💾 BACKUP -->
       <div class="cfg-section" data-cfg-title="💾 Backup local (JSON)">
         <div class="dim txt-sm mb-6">Exportá un archivo JSON con todos tus datos. Se descarga al dispositivo y podés restaurarlo después.</div>
@@ -3064,6 +3164,45 @@ input[type="number"] {
         <button class="btn btn-primary btn-block btn-lg" type="button" onclick="guardarConfig()">💾 GUARDAR CONFIGURACIÓN</button>
       </div>
 
+      <!-- ════ PLANTILLAS INTELIGENTES ═══════════════════════════ -->
+      <div class="cfg-section" data-cfg-title="🔖 Plantillas Inteligentes">
+        <div class="card-sub mb-6">Textos rápidos para diagnósticos, trabajos, materiales y observaciones. Tocá una plantilla para insertarla en el campo activo.</div>
+
+        <!-- Selector de categoría -->
+        <div class="tabs-inner mb-6" id="plantillas-tabs">
+          <button class="tab-inner active" type="button" onclick="plantillasFiltrar('diagnostico')" data-cat="diagnostico">Diagnósticos</button>
+          <button class="tab-inner" type="button" onclick="plantillasFiltrar('trabajo')" data-cat="trabajo">Trabajos</button>
+          <button class="tab-inner" type="button" onclick="plantillasFiltrar('material')" data-cat="material">Materiales</button>
+          <button class="tab-inner" type="button" onclick="plantillasFiltrar('falla')" data-cat="falla">Fallas</button>
+          <button class="tab-inner" type="button" onclick="plantillasFiltrar('observacion')" data-cat="observacion">Obs.</button>
+        </div>
+
+        <!-- Lista de plantillas -->
+        <div id="plantillas-lista" style="margin-bottom:12px;"></div>
+
+        <!-- Agregar nueva plantilla -->
+        <div class="card" style="background:var(--surface-2);border-color:var(--borde-2);">
+          <div class="card-title" style="font-size:11px;margin-bottom:8px;">➕ NUEVA PLANTILLA</div>
+          <div class="field-row">
+            <div class="field">
+              <label class="field-label">Categoría</label>
+              <select id="nueva-plantilla-cat">
+                <option value="diagnostico">Diagnóstico</option>
+                <option value="trabajo">Trabajo</option>
+                <option value="material">Material</option>
+                <option value="falla">Falla frecuente</option>
+                <option value="observacion">Observación</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label">Texto *</label>
+            <textarea id="nueva-plantilla-texto" rows="2" placeholder="Escribí el texto de la plantilla..."></textarea>
+          </div>
+          <button class="btn btn-primary btn-block" type="button" onclick="agregarPlantilla()">➕ Agregar plantilla</button>
+        </div>
+      </div>
+
     </section>
 
   </main>
@@ -3211,7 +3350,7 @@ input[type="number"] {
       <div class="field" id="ing-cliente-autocomplete-wrap">
         <label class="field-label">Nombre / Razón social *</label>
         <input type="text" id="ing-cliente-nombre" placeholder="Apellido y Nombre" autocomplete="off">
-        <!-- Dropdown de autocompletado se renderea acá en Paso 10 -->
+        <!-- Dropdown de autocompletado (generado dinámicamente) -->
       </div>
 
       <div class="field-row">
@@ -3332,7 +3471,7 @@ input[type="number"] {
   </div>
   <div class="modal-footer">
     <button class="btn btn-ghost" type="button" onclick="cerrarFormularioING()">Cancelar</button>
-    <button class="btn btn-primary" type="button" onclick="guardarIngreso()">💾 GUARDAR</button>
+    <button class="btn btn-primary" type="button" onclick="_btnGuard(this, guardarIngreso, {loadingText:'Guardando...', minMs:800})">💾 GUARDAR</button>
   </div>
 </div>
 
@@ -3478,7 +3617,10 @@ input[type="number"] {
       <div class="card-title">🔍 Diagnóstico</div>
       <div class="dim txt-sm mb-6">Lo que encontraste al revisar el equipo. Cada ítem en una línea aparte.</div>
       <div id="ott-diag-items"></div>
-      <button class="btn btn-ghost btn-sm" type="button" onclick="_addItem('ott-diag-items', 'item-diag', 2)">+ Agregar ítem de diagnóstico</button>
+      <div style="display:flex;gap:6px;margin-top:4px;">
+        <button class="btn btn-ghost btn-sm" type="button" onclick="_addItem('ott-diag-items', 'item-diag', 2)">+ Agregar ítem</button>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="abrirPlantillasRapidas('diagnostico')" title="Plantillas de diagnóstico" style="color:var(--acento);">🔖 Plantillas</button>
+      </div>
       <input type="hidden" id="ott-diagnostico">
     </div>
 
@@ -3487,7 +3629,10 @@ input[type="number"] {
       <div class="card-title">🛠️ Trabajo a realizar</div>
       <div class="dim txt-sm mb-6">Lo que vas a hacer para solucionar el problema.</div>
       <div id="ott-trabajo-items"></div>
-      <button class="btn btn-ghost btn-sm" type="button" onclick="_addItem('ott-trabajo-items', 'item-trabajo', 2)">+ Agregar ítem de trabajo</button>
+      <div style="display:flex;gap:6px;margin-top:4px;">
+        <button class="btn btn-ghost btn-sm" type="button" onclick="_addItem('ott-trabajo-items', 'item-trabajo', 2)">+ Agregar ítem</button>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="abrirPlantillasRapidas('trabajo')" title="Plantillas de trabajo" style="color:var(--acento);">🔖 Plantillas</button>
+      </div>
       <input type="hidden" id="ott-trabajo">
     </div>
 
@@ -3614,7 +3759,7 @@ input[type="number"] {
   </div>
   <div class="modal-footer">
     <button class="btn btn-ghost" type="button" onclick="cerrarFormularioOTT()">Cancelar</button>
-    <button class="btn btn-primary" type="button" onclick="guardarOTT()">💾 GUARDAR</button>
+    <button class="btn btn-primary" type="button" onclick="_btnGuard(this, guardarOTT, {loadingText:'Guardando...', minMs:800})">💾 GUARDAR</button>
   </div>
 </div>
 
@@ -3710,7 +3855,7 @@ input[type="number"] {
   </div>
   <div class="modal-footer">
     <button class="btn btn-ghost" type="button" onclick="cerrarPagoParcial()">Cancelar</button>
-    <button class="btn btn-success" type="button" onclick="confirmarPagoParcial()">✓ REGISTRAR</button>
+    <button class="btn btn-success" type="button" onclick="_btnGuard(this, confirmarPagoParcial, {loadingText:'Registrando...', minMs:600})">✓ REGISTRAR</button>
   </div>
 </div>
 
@@ -3900,7 +4045,7 @@ input[type="number"] {
   </div>
   <div class="modal-footer">
     <button class="btn btn-ghost" type="button" onclick="cerrarFormularioOTE()">Cancelar</button>
-    <button class="btn btn-primary" type="button" onclick="guardarOTE()">✓ GUARDAR</button>
+    <button class="btn btn-primary" type="button" onclick="_btnGuard(this, guardarOTE, {loadingText:'Guardando...', minMs:800})">✓ GUARDAR</button>
   </div>
 </div>
 
@@ -4080,6 +4225,18 @@ input[type="number"] {
         <span class="bold mono" style="font-size:20px;" id="pre-total-display">$0,00</span>
       </div>
       <input type="hidden" id="pre-total" value="0">
+
+      <!-- Descuento opcional -->
+      <div class="field mt-8">
+        <label class="field-label">📉 DESCUENTO (%)</label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="number" id="pre-descuento" min="0" max="100" step="1" value="0" placeholder="0" oninput="_recalcPRETotal()" style="max-width:100px;">
+          <div style="flex:1;background:var(--surface-2);border:1px solid var(--borde);border-radius:var(--r-sm);padding:10px 12px;text-align:right;">
+            <span class="dim txt-sm">Con descuento: </span>
+            <span class="bold acento mono" id="pre-total-con-descuento">$0,00</span>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- 🛍️ MATERIALES A COMPRAR POR EL CLIENTE -->
@@ -4128,7 +4285,7 @@ input[type="number"] {
   </div>
   <div class="modal-footer">
     <button class="btn btn-ghost" type="button" onclick="cerrarFormularioPRE()">Cancelar</button>
-    <button class="btn btn-primary" type="button" onclick="guardarPRE()">✓ GUARDAR</button>
+    <button class="btn btn-primary" type="button" onclick="_btnGuard(this, guardarPRE, {loadingText:'Guardando...', minMs:800})">✓ GUARDAR</button>
   </div>
 </div>
 
@@ -4181,7 +4338,7 @@ input[type="number"] {
   </div>
   <div class="modal-footer" id="detalle-footer">
     <button class="btn btn-ghost" type="button" onclick="cerrarModalDetalle()">Cerrar</button>
-    <button class="btn btn-primary" type="button" id="btn-detalle-guardar" onclick="guardarCambiosDetalle()">💾 Guardar cambios</button>
+    <button class="btn btn-primary" type="button" id="btn-detalle-guardar" onclick="_btnGuard(this, guardarCambiosDetalle, {loadingText:'Guardando...', minMs:600})">💾 Guardar cambios</button>
   </div>
 </div>
 
@@ -4374,7 +4531,7 @@ input[type="number"] {
 const ELECTROMEL_DEBUG = false;
 
 /* Versión actual de la base de datos (se usa en pasos siguientes) */
-const DB_VERSION = 10;
+const DB_VERSION = 11;  /* v11: elimina store legacy "egresos" */
 const DB_NAME = "electromelDB";
 
 /* Referencia global a la conexión IndexedDB (se inicializa en Paso 2) */
@@ -4473,30 +4630,6 @@ function _generarQRDataURL(text, sizePx) {
     console.warn("Error generando QR:", e);
     return null;
   }
-}
-
-/* ──────────────────────────────────────────────────────────────
-   _weekRange(offset) — retorna { from, to, label } de la semana
-   offset: 0 = esta semana, -1 = anterior, +1 = siguiente
-   Lunes a domingo
-   ────────────────────────────────────────────────────────────── */
-function _weekRange(offset) {
-  offset = offset || 0;
-  const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
-  const diaSemana = hoy.getDay(); // 0=dom, 1=lun, ..., 6=sab
-  const lunesOffset = diaSemana === 0 ? -6 : 1 - diaSemana;
-  const lunes = new Date(hoy);
-  lunes.setDate(hoy.getDate() + lunesOffset + (offset * 7));
-  const domingo = new Date(lunes);
-  domingo.setDate(lunes.getDate() + 6);
-  const fmt = (d) => d.toISOString().slice(0, 10);
-  const fmtCorto = (d) => d.getDate() + "/" + (d.getMonth() + 1);
-  return {
-    from: fmt(lunes),
-    to: fmt(domingo),
-    label: fmtCorto(lunes) + " — " + fmtCorto(domingo)
-  };
 }
 
 /* ──────────────────────────────────────────────────────────────
@@ -4662,12 +4795,14 @@ function _invalidateCache(key) {
    Los containers tienen IDs distintos pero todos comparten estilos.
 
    Mapa fijo de container → input hidden destino:
-     ott-diag-items     → ott-diagnostico
-     ott-trabajo-items  → ott-trabajo
-     ote-desc-items     → ote-desc-servicio
-     ote-trabajo-items  → ote-trabajo-realizado
-     pre-trabajo-items  → pre-trabajo
-     ing-falla-items    → ing-falla-textarea (no es hidden, es el textarea principal)
+     ott-diag-items     → ott-diagnostico     (leído por _readOTT)
+     ott-trabajo-items  → ott-trabajo         (leído por _readOTT)
+     ote-desc-items     → ote-desc-servicio   (leído por _readOTE)
+     pre-desc-items     → pre-descripcion     (leído por _readPRE)
+
+   NOTA: ote-trabajo-items y pre-trabajo-items NO están en el mapa
+   porque _readOTE y _readPRE leen esos datos vía _leerTabular() directamente,
+   no a través de campos hidden.
 
    Antes de guardar SIEMPRE llamar a _syncItemsHidden().
    ════════════════════════════════════════════════════════════════ */
@@ -4677,8 +4812,7 @@ const ITEM_HIDDEN_MAP = {
   "ott-diag-items":     "ott-diagnostico",
   "ott-trabajo-items":  "ott-trabajo",
   "ote-desc-items":     "ote-desc-servicio",
-  "ote-trabajo-items":  "ote-trabajo-realizado",
-  "pre-trabajo-items":  "pre-trabajo"
+  "pre-desc-items":     "pre-descripcion"
 };
 
 /* _addItem(containerId, itemClass, rows) — agrega un ítem editable
@@ -4832,15 +4966,7 @@ const DB_SCHEMA = {
       { name: "estado", key: "estado" }
     ]
   },
-  // 5. Egresos manuales (legacy — la fuente de verdad real es finance_movements)
-  egresos: {
-    options: { keyPath: "id", autoIncrement: true },
-    indices: [
-      { name: "fecha", key: "fecha" },
-      { name: "tipo", key: "tipo" }
-    ]
-  },
-  // 6. Configuración + contadores (clave libre)
+  // 5. Configuración + contadores (clave libre)
   config: {
     options: { keyPath: "key" },
     indices: []
@@ -4919,6 +5045,12 @@ function openDB() {
       const oldV = ev.oldVersion;
       const newV = ev.newVersion;
       console.log("DB upgrade: v" + oldV + " → v" + newV);
+
+      /* v11: eliminar store legacy "egresos" que nunca se usó en código activo */
+      if (oldV < 11 && conn.objectStoreNames.contains("egresos")) {
+        conn.deleteObjectStore("egresos");
+        console.log("  - eliminado store legacy: egresos");
+      }
 
       // Crear stores que falten (idempotente)
       Object.keys(DB_SCHEMA).forEach(function(storeName) {
@@ -5185,7 +5317,7 @@ function abrirFormularioING() {
   _resetFormularioING();
 
   // Inicializar autocompletado de clientes (idempotente)
-  if (typeof _initAutocompletado === "function") _initAutocompletado("ing");
+  _initAutocompletado("ing");
 
   // Mostrar próximo número (peek, no incrementa)
   peekNextNumber("ING").then(function(n) {
@@ -5351,10 +5483,10 @@ async function guardarIngreso() {
       }
     }
 
-    // 4. Upsert del cliente (versión simple — Paso 10 hará la deduplicación inteligente)
+    // 4. Upsert cliente
     try { await upsertCliente(data); } catch(e) { console.warn("upsertCliente:", e); }
 
-    // 5. Registrar estimado (stub hasta Paso 16)
+    // 5. Registrar estimado para rentabilidad
     try { await registrarEstimado(data); } catch(e) { console.warn("registrarEstimado:", e); }
 
     // 6. Log
@@ -5404,26 +5536,15 @@ function cerrarConfirmacionING() {
   if (modal) modal.classList.remove("active");
 }
 
-/* crearOTTdesdeING_actual() — wrapper para usar desde el botón del modal de confirmación
-   Llama a la función real crearOTTdesdeING(numero) que se implementa en el Paso 7. */
+/* crearOTTdesdeING_actual() — wrapper del botón del modal de confirmación */
 function crearOTTdesdeING_actual() {
   if (!ingresoGuardadoId) {
     showToast("⚠️ No hay ingreso para convertir", "warn");
     return;
   }
   cerrarConfirmacionING();
-  if (typeof crearOTTdesdeING === "function") {
-    crearOTTdesdeING(ingresoGuardadoId);
-  } else {
-    showToast("Crear OTT — se implementa en el Paso 7", "info");
-  }
+  crearOTTdesdeING(ingresoGuardadoId);
 }
-
-/* ════════════════════════════════════════════════════════════════
-   STUBS — funciones que se completan en pasos siguientes
-   ════════════════════════════════════════════════════════════════
-   Acá se usan llamadas que aún no están implementadas. Stubs simples
-   para que el ING funcione sin errores. */
 
 /* ════════════════════════════════════════════════════════════════
    BASE DE CLIENTES — PASO 10
@@ -6155,7 +6276,7 @@ function abrirFormularioOTT() {
   ottEditandoId = null;
 
   // Inicializar autocompletado de clientes
-  if (typeof _initAutocompletado === "function") _initAutocompletado("ott");
+  _initAutocompletado("ott");
 
   // Próximo número (peek, no incrementa)
   peekNextNumber("OTT").then(function(n) {
@@ -6200,6 +6321,10 @@ function abrirFormularioOTT() {
 function cerrarFormularioOTT() {
   const modal = document.getElementById("modal-ott");
   if (modal) modal.classList.remove("active");
+  /* CRÍTICO: resetear siempre — si no, el próximo "nueva OTT" entra
+     en modo edición y sobreescribe la orden anterior. */
+  ottEditandoId     = null;
+  ottIngresoOrigenId = null;
 }
 
 /* _initListaItems(containerId, itemClass, rows)
@@ -6431,16 +6556,26 @@ async function guardarOTT() {
       try { await registrarEstimado(data); } catch(e) { console.warn("registrarEstimado:", e); }
     }
 
-    // 5. Si vino de un ING → marcar el ING como "convertido"
+    // 5. Si vino de un ING → archivar el ING automáticamente (REGLA OPERATIVA)
     if (data.numIngreso && !ottEditandoId) {
       try {
         const ing = await dbGet("ingresos", data.numIngreso);
         if (ing) {
           ing.convertido_a_ott = numero;
           ing.fecha_conversion = new Date().toISOString();
+          // ARCHIVADO AUTOMÁTICO: el ING desaparece del panel activo
+          ing.estado = "archivado_por_ott";
+          ing.archivado = true;
           await dbPut("ingresos", ing);
+          _invalidateCache("all:ingresos");
+          logEvent({
+            type: "ORDER_STATE_CHANGED",
+            message: "ING " + data.numIngreso + " archivado → convertido a " + numero,
+            ref: data.numIngreso,
+            data: { from: "activo", to: "archivado_por_ott", ott: numero }
+          });
         }
-      } catch(e) { console.warn("marcar ING convertido:", e); }
+      } catch(e) { console.warn("archivar ING al crear OTT:", e); }
     }
 
     // 6. Log
@@ -6458,13 +6593,11 @@ async function guardarOTT() {
         await FinanceService.onOrderDelivered(data);
       } catch(e) { console.warn("onOrderDelivered:", e); }
       try {
-        if (typeof cerrarRegistroReal === "function") {
-          await cerrarRegistroReal(numero, {
+        await cerrarRegistroReal(numero, {
             ingreso: data.total,
             costo: data.encomienda_retorno_costo + data.encomienda_entrada_costo,
             horas: 0
           });
-        }
       } catch(e) { console.warn("cerrarRegistroReal:", e); }
     }
 
@@ -6604,8 +6737,8 @@ async function crearOTTdesdeING(numIng) {
   // Marcar origen y precargar
   ottIngresoOrigenId = numIng;
 
-  // Esperar un tick para que el modal esté abierto
-  setTimeout(function() {
+  // Esperar a que el modal esté realmente pintado en pantalla
+  _modalReady(document.getElementById("modal-ott"), function() {
     // Cliente
     document.getElementById("ott-cliente-nombre").value    = ing.cliente_nombre || "";
     document.getElementById("ott-cliente-cuit").value      = ing.cliente_cuit || "";
@@ -6647,25 +6780,35 @@ async function crearOTTdesdeING(numIng) {
     // Fecha y base
     if (ing.fecha) document.getElementById("ott-fecha").value = ing.fecha;
     if (ing.base) document.getElementById("ott-base").value = ing.base;
-  }, 250);
+  });
 }
 
 /* ════════════════════════════════════════════════════════════════
    PAGOS PARCIALES — modal independiente
+   Universal: funciona con OTT (store ordenes), OTE (exteriors) y PRE (presupuestos)
    ════════════════════════════════════════════════════════════════ */
 
 let pagoActivoNumero = null;
+let pagoActivoStore  = null;   /* store activo: "ordenes" | "exteriors" | "presupuestos" */
 
-/* abrirPagoParcial(numero) — abre el modal de pago para una orden ── */
+/* _storeParaPago(numero) → nombre del store correcto según prefijo del número */
+function _storeParaPago(numero) {
+  const tipo = (String(numero).split("-")[0] || "").toUpperCase();
+  return STORE_POR_TIPO[tipo] || "ordenes";
+}
+
+/* abrirPagoParcial(numero) — abre el modal de pago para OTT / OTE / PRE ── */
 async function abrirPagoParcial(numero) {
   if (!db) return;
-  const orden = await dbGet("ordenes", numero);
+  const store = _storeParaPago(numero);
+  const orden = await dbGet(store, numero);
   if (!orden) {
-    showToast("⚠️ Orden no encontrada", "error");
+    showToast("⚠️ Registro no encontrado: " + numero, "error");
     return;
   }
 
   pagoActivoNumero = numero;
+  pagoActivoStore  = store;
 
   const total = parseFloat(orden.total) || 0;
   const pagado = ((orden.r && orden.r.pagos) || []).reduce(function(acc, p) {
@@ -6696,9 +6839,10 @@ function cerrarPagoParcial() {
   const m = document.getElementById("modal-pago-parcial");
   if (m) m.classList.remove("active");
   pagoActivoNumero = null;
+  pagoActivoStore  = null;
 }
 
-/* confirmarPagoParcial() — graba el pago ─────────────────────────── */
+/* confirmarPagoParcial() — graba el pago en el store correcto ───────── */
 async function confirmarPagoParcial() {
   if (!db || !pagoActivoNumero) return;
 
@@ -6711,11 +6855,12 @@ async function confirmarPagoParcial() {
   const metodo = document.getElementById("pago-metodo").value;
   const fecha = document.getElementById("pago-fecha").value || new Date().toISOString().slice(0, 10);
   const nota = document.getElementById("pago-nota").value.trim();
+  const store = pagoActivoStore || _storeParaPago(pagoActivoNumero);
 
   try {
-    const orden = await dbGet("ordenes", pagoActivoNumero);
+    const orden = await dbGet(store, pagoActivoNumero);
     if (!orden) {
-      showToast("⚠️ Orden no encontrada", "error");
+      showToast("⚠️ Registro no encontrado", "error");
       return;
     }
 
@@ -6723,26 +6868,33 @@ async function confirmarPagoParcial() {
     if (!orden.r) orden.r = {};
     if (!Array.isArray(orden.r.pagos)) orden.r.pagos = [];
     orden.r.pagos.push({
-      monto:  monto,
-      metodo: metodo,
-      fecha:  fecha,
-      nota:   nota,
+      monto:         monto,
+      metodo:        metodo,
+      fecha:         fecha,
+      nota:          nota,
       registrado_at: new Date().toISOString()
     });
 
-    // 2. Persistir orden
-    await dbPut("ordenes", orden);
+    // 2. Persistir en el store correspondiente
+    await dbPut(store, orden);
 
     // 3. Registrar movimiento financiero vía FinanceService
     await FinanceService.onPartialPayment(orden, {
       monto: monto, metodo: metodo, fecha: fecha, nota: nota
     });
 
-    // 4. UI feedback
+    // 4. Invalidar cache y refrescar panel
+    _invalidateCache();
+
+    // 5. UI feedback
     cerrarPagoParcial();
     showToast("✅ Pago registrado: " + _pesos(monto), "success");
 
-    // Si el panel principal está visible, refrescarlo en pasos posteriores
+    // 6. Si el panel está visible, refrescar
+    if (_currentTab === "panel") {
+      renderPanelPrincipal();
+    }
+
   } catch (err) {
     console.error("confirmarPagoParcial:", err);
     showToast("❌ Error al registrar pago: " + (err.message || err), "error");
@@ -6750,11 +6902,8 @@ async function confirmarPagoParcial() {
 }
 
 /* ════════════════════════════════════════════════════════════════
-   imprimirOTT_A4(numero) — STUB del PDF de OTT
-   ════════════════════════════════════════════════════════════════
-   Si no se pasa número, usa el último guardado.
-   El PDF completo unificado se hace en el Paso 18. Por ahora un
-   esqueleto con header básico. */
+   imprimirOTT_A4(numero) — PDF de Orden de Trabajo Taller
+   ════════════════════════════════════════════════════════════════ */
 async function imprimirOTT_A4(numero) {
   numero = numero || ottGuardadoId;
   if (!numero) {
@@ -6925,18 +7074,36 @@ async function imprimirOTT_A4(numero) {
                  { bg: [250, 220, 150], fontMonto: 13, h: 12 });
     y += 14;
 
-    // Garantía + tiempo estimado
-    doc.setTextColor.apply(doc, PDF_A4.texto2);
-    doc.setFontSize(8.5);
-    doc.setFont("helvetica", "normal");
-    const garTiempo = [];
-    if (orden.garantia)        garTiempo.push("Garantía: " + orden.garantia);
-    if (orden.tiempo_estimado) garTiempo.push("Tiempo estimado: " + orden.tiempo_estimado);
-    if (garTiempo.length) {
-      doc.text(garTiempo.join("    |    "), margin, y);
-      y += 5;
+    // Garantía + tiempo estimado — BANDA DESTACADA (alta visibilidad)
+    if (orden.garantia || orden.tiempo_estimado) {
+      y = _pdfCheckSpaceOrAddPage(doc, y, 14, pageState);
+
+      /* Fondo verde para garantía */
+      const garW = W - 2 * margin;
+      const garH = 10;
+      doc.setFillColor(40, 100, 60);
+      doc.roundedRect(margin, y, garW, garH, 2, 2, "F");
+
+      doc.setTextColor(220, 255, 220);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+
+      const partes = [];
+      if (orden.garantia) {
+        /* Agregar "dias" si el valor es solo un número o no lo incluye */
+        const gVal = String(orden.garantia).trim();
+        const gTxt = /^\d+$/.test(gVal) ? gVal + " dias" : gVal;
+        partes.push("GARANTIA: " + gTxt.toUpperCase());
+      }
+      if (orden.tiempo_estimado) {
+        /* Quitar emojis — jsPDF/Helvetica no los soporta */
+        const tVal = String(orden.tiempo_estimado).replace(/[^\x00-\x7F\u00C0-\u024F]/g, "").trim();
+        if (tVal) partes.push("ENTREGA: " + tVal.toUpperCase());
+      }
+      const garTxt = partes.join("        |        ");
+      doc.text(garTxt, margin + garW / 2, y + 6.5, { align: "center" });
+      y += garH + 3;
     }
-    y += 2;
 
     // ── DATOS DE PAGO ──
     if (cfg.banco || cfg.alias || cfg.cbu) {
@@ -7019,7 +7186,7 @@ function abrirFormularioOTE() {
   }
   _resetFormularioOTE();
   // Inicializar autocompletado de clientes
-  if (typeof _initAutocompletado === "function") _initAutocompletado("ote");
+  _initAutocompletado("ote");
   // Próximo número
   peekNextNumber("OTE").then(function(n) {
     const el = document.getElementById("ote-numero-preview");
@@ -7168,7 +7335,7 @@ function _crearFilaTabular(containerId, opts) {
     row.dataset.subtotal = String(s);
     // Recalcular según el contenedor
     if (containerId.indexOf("ote-") === 0) _recalcOTETotal();
-    if (containerId.indexOf("pre-") === 0 && typeof _recalcPRETotal === "function") _recalcPRETotal();
+    if (containerId.indexOf("pre-") === 0) _recalcPRETotal();
   };
 
   cant.addEventListener("input", recalc);
@@ -7177,7 +7344,7 @@ function _crearFilaTabular(containerId, opts) {
   rm.addEventListener("click", function() {
     row.parentNode.removeChild(row);
     if (containerId.indexOf("ote-") === 0) _recalcOTETotal();
-    if (containerId.indexOf("pre-") === 0 && typeof _recalcPRETotal === "function") _recalcPRETotal();
+    if (containerId.indexOf("pre-") === 0) _recalcPRETotal();
   });
 
   row.appendChild(cant);
@@ -7376,9 +7543,8 @@ async function guardarOTE() {
     }
 
     // 5. Upsert cliente
-    if (typeof upsertCliente === "function") {
-      try {
-        await upsertCliente({
+    try {
+      await upsertCliente({
           nombre:    data.cliente_nombre,
           cuit:      data.cliente_cuit,
           telefono:  data.cliente_telefono,
@@ -7387,12 +7553,9 @@ async function guardarOTE() {
           provincia: data.cliente_provincia
         }, numero);
       } catch (e) { console.warn("upsertCliente:", e); }
-    }
 
     // 6. Registrar estimado para rentabilidad
-    if (typeof registrarEstimado === "function") {
-      try { await registrarEstimado(data); } catch (e) { console.warn("registrarEstimado:", e); }
-    }
+    try { await registrarEstimado(data); } catch (e) { console.warn("registrarEstimado:", e); }
 
     // 7. Log
     logEvent({
@@ -7401,6 +7564,29 @@ async function guardarOTE() {
       ref: numero,
       data: { cliente: data.cliente_nombre, servicio: data.tipo_servicio, total: data.total }
     });
+
+    // 8. Si vino de un PRE → archivar el PRE (REGLA OPERATIVA)
+    //    El PRE queda como referencia histórica en "Archivados",
+    //    la OTE es el documento operativo activo desde ahora.
+    if (data.numPresupuesto) {
+      try {
+        const pre = await dbGet("presupuestos", data.numPresupuesto);
+        if (pre && !pre.archivado) {
+          pre.estado            = "aprobado";          // estado semántico correcto
+          pre.archivado         = true;                // sale del panel activo
+          pre.convertido_a_ote  = numero;              // trazabilidad
+          pre.fecha_conversion  = new Date().toISOString();
+          await dbPut("presupuestos", pre);
+          _invalidateCache("all:presupuestos");
+          logEvent({
+            type: "ORDER_STATE_CHANGED",
+            message: "PRE " + data.numPresupuesto + " archivado → convertido a " + numero,
+            ref: data.numPresupuesto,
+            data: { from: "activo", to: "aprobado/archivado", ote: numero }
+          });
+        }
+      } catch (e) { console.warn("archivar PRE al crear OTE:", e); }
+    }
 
     _invalidateCache();
 
@@ -7672,16 +7858,115 @@ function _pdfTablaItems(doc, y, items, pageState) {
    Al aprobar el PRE, se puede crear una OTE desde él.
    ════════════════════════════════════════════════════════════════ */
 
-let preGuardadoId = null;
+let preGuardadoId  = null;
+let preEditandoId  = null;   /* número del PRE en edición, null = modo nuevo */
+
+/* abrirEdicionPRE(numero) — carga un PRE existente para editarlo */
+async function abrirEdicionPRE(numero) {
+  if (!db) { showToast("⚠️ DB no disponible", "warn"); return; }
+  const pre = await dbGet("presupuestos", numero);
+  if (!pre) { showToast("❌ No encontrado: " + numero, "error"); return; }
+
+  /* Abrir form vacío primero */
+  _resetFormularioPRE();
+  _initAutocompletado("pre");
+
+  preEditandoId = numero;
+
+  /* Actualizar título del modal */
+  const titleEl = document.querySelector("#modal-pre .modal-title");
+  if (titleEl) titleEl.textContent = "✏️ EDITAR " + numero;
+  const previewEl = document.getElementById("pre-numero-preview");
+  if (previewEl) previewEl.textContent = numero;
+
+  /* Precargar cliente */
+  const campos = [
+    ["pre-cliente-nombre", pre.cliente_nombre],
+    ["pre-cliente-cuit",   pre.cliente_cuit],
+    ["pre-cliente-tel",    pre.cliente_telefono],
+    ["pre-cliente-dir",    pre.cliente_direccion],
+    ["pre-cliente-cp",     pre.cliente_cp],
+    ["pre-cliente-ciudad", pre.cliente_ciudad],
+    ["pre-cliente-provincia", pre.cliente_provincia],
+    ["pre-equipo-modelo",  pre.equipo_modelo],
+    ["pre-problema",       pre.problema],
+    ["pre-fecha",          pre.fecha],
+    ["pre-mano-obra",      pre.mano_obra || 0],
+    ["pre-viatico",        pre.viatico || 0],
+    ["pre-nota-importante",pre.nota_importante],
+    ["pre-garantia",       pre.garantia || "30 días"],
+    ["pre-tiempo",         pre.tiempo_estimado],
+    ["pre-vigencia",       pre.vigencia_dias || 10]
+  ];
+  campos.forEach(function(c) {
+    const el = document.getElementById(c[0]);
+    if (el && c[1] !== undefined && c[1] !== null) el.value = c[1];
+  });
+
+  /* Tipo servicio, base, estado */
+  const selTipo = document.getElementById("pre-tipo-servicio");
+  if (selTipo && pre.tipo_servicio) selTipo.value = pre.tipo_servicio;
+  const selBase = document.getElementById("pre-base");
+  if (selBase && pre.base) selBase.value = pre.base;
+  const selEst = document.getElementById("pre-estado");
+  if (selEst && pre.estado) selEst.value = pre.estado;
+
+  /* Descuento */
+  const descInput = document.getElementById("pre-descuento");
+  if (descInput) descInput.value = pre.descuento_pct || 0;
+
+  /* Descripción (bullets) */
+  const descCont = document.getElementById("pre-desc-items");
+  if (descCont && pre.descripcion) {
+    descCont.innerHTML = "";
+    const lines = pre.descripcion.split("\n").filter(function(s){return s.trim();});
+    const toLoad = lines.length > 0 ? lines : [""];
+    toLoad.forEach(function(line) {
+      const row = document.createElement("div");
+      row.className = "item-row";
+      row.innerHTML =
+        '<span class="item-bullet">●</span>' +
+        '<textarea rows="2" class="pre-desc-item">' + _escapeHtml(line) + '</textarea>' +
+        '<button class="item-remove" type="button" onclick="_removeItem(this)">×</button>';
+      descCont.appendChild(row);
+    });
+  }
+
+  /* Trabajo y materiales tabulares */
+  if (Array.isArray(pre.trabajo_items)) {
+    pre.trabajo_items.forEach(function(it) { _addTrabajoPRE(it); });
+  } else {
+    _addTrabajoPRE();
+  }
+  if (Array.isArray(pre.materiales_items)) {
+    pre.materiales_items.forEach(function(it) { _addMaterialPRE(it); });
+  }
+  if (Array.isArray(pre.materiales_cliente)) {
+    pre.materiales_cliente.forEach(function(it) { _addMaterialClientePRE(it); });
+  }
+
+  /* Recalcular totales */
+  _recalcPRETotal();
+
+  document.getElementById("modal-pre").classList.add("active");
+}
+
+function cerrarFormularioPRE() {
+  document.getElementById("modal-pre").classList.remove("active");
+  preEditandoId = null;
+  /* Restaurar título */
+  const titleEl = document.querySelector("#modal-pre .modal-title");
+  if (titleEl) titleEl.textContent = "📝 NUEVO PRESUPUESTO";
+}
 
 function abrirFormularioPRE() {
   if (!db) {
     showToast("⚠️ DB no disponible", "warn");
     return;
   }
+  preEditandoId = null;
   _resetFormularioPRE();
-  // Inicializar autocompletado de clientes
-  if (typeof _initAutocompletado === "function") _initAutocompletado("pre");
+  _initAutocompletado("pre");
   peekNextNumber("PRE").then(function(n) {
     const el = document.getElementById("pre-numero-preview");
     if (el) el.textContent = n;
@@ -7694,11 +7979,10 @@ function abrirFormularioPRE() {
     if (sel && (base === "SMA" || base === "NQN")) sel.value = base;
   });
   _addTrabajoPRE();
+  /* Restaurar título */
+  const titleEl = document.querySelector("#modal-pre .modal-title");
+  if (titleEl) titleEl.textContent = "📝 NUEVO PRESUPUESTO";
   document.getElementById("modal-pre").classList.add("active");
-}
-
-function cerrarFormularioPRE() {
-  document.getElementById("modal-pre").classList.remove("active");
 }
 
 function cerrarModalPREOk() {
@@ -7712,7 +7996,7 @@ function _resetFormularioPRE() {
     "pre-tipo-servicio","pre-equipo-modelo","pre-problema","pre-fecha",
     "pre-mano-obra","pre-viatico","pre-total",
     "pre-descripcion","pre-nota-importante",
-    "pre-tiempo"
+    "pre-tiempo","pre-descuento"
   ];
   ids.forEach(function(id) {
     const el = document.getElementById(id);
@@ -7804,7 +8088,7 @@ function _leerMaterialesCliente() {
   return out;
 }
 
-/* _recalcPRETotal — recalcula subtotales y total general del presupuesto */
+/* _recalcPRETotal — recalcula subtotales, total general y descuento */
 function _recalcPRETotal() {
   const trab = _leerTabular("pre-trabajo-list");
   const mat  = _leerTabular("pre-materiales-list");
@@ -7814,10 +8098,26 @@ function _recalcPRETotal() {
   const vi = parseFloat(document.getElementById("pre-viatico").value) || 0;
   const total = subTrab + subMat + mo + vi;
 
+  /* Descuento */
+  const descEl = document.getElementById("pre-descuento");
+  const descPct = Math.max(0, Math.min(100, parseFloat(descEl ? descEl.value : 0) || 0));
+  const totalConDesc = total * (1 - descPct / 100);
+
   document.getElementById("pre-trabajo-subtotal").textContent = _pesos(subTrab);
   document.getElementById("pre-materiales-subtotal").textContent = _pesos(subMat);
   document.getElementById("pre-total-display").textContent = _pesos(total);
-  document.getElementById("pre-total").value = String(total);
+  document.getElementById("pre-total").value = String(descPct > 0 ? totalConDesc : total);
+
+  const descDisplayEl = document.getElementById("pre-total-con-descuento");
+  if (descDisplayEl) {
+    if (descPct > 0) {
+      descDisplayEl.textContent = _pesos(totalConDesc) + " (-" + descPct + "%)";
+      descDisplayEl.style.color = "var(--exito)";
+    } else {
+      descDisplayEl.textContent = _pesos(total);
+      descDisplayEl.style.color = "";
+    }
+  }
 }
 
 /* _readPRE — lee y valida formulario, retorna objeto */
@@ -7872,6 +8172,7 @@ function _readPRE() {
     garantia:       (document.getElementById("pre-garantia").value || "").trim(),
     tiempo_estimado:(document.getElementById("pre-tiempo").value || "").trim(),
     vigencia_dias:  parseInt(document.getElementById("pre-vigencia").value, 10) || 10,
+    descuento_pct:  (function(){ var el = document.getElementById("pre-descuento"); return el ? (parseFloat(el.value) || 0) : 0; })(),
     estado:         document.getElementById("pre-estado").value || "pendiente"
   };
 }
@@ -7883,40 +8184,53 @@ async function guardarPRE() {
   if (!data) return;
 
   try {
-    const numero = await getNextNumber("PRE");
-    data.numero = numero;
-    data.creado_at = new Date().toISOString();
-    data.archivado = false;
+    let numero;
+    if (preEditandoId) {
+      /* MODO EDICIÓN — preservar número, creado_at y pagos */
+      numero = preEditandoId;
+      data.numero = numero;
+      const previo = await dbGet("presupuestos", numero);
+      if (previo) {
+        data.creado_at   = previo.creado_at;
+        data.archivado   = previo.archivado || false;
+        /* Preservar pagos si los había */
+        if (previo.r) data.r = previo.r;
+      }
+      data.modificado_at = new Date().toISOString();
+    } else {
+      /* MODO NUEVO */
+      numero = await getNextNumber("PRE");
+      data.numero    = numero;
+      data.creado_at = new Date().toISOString();
+      data.archivado = false;
+    }
 
     await dbPut("presupuestos", data);
+    _invalidateCache();
 
     // Upsert cliente
-    if (typeof upsertCliente === "function") {
-      try {
-        await upsertCliente({
+    try {
+      await upsertCliente({
           nombre: data.cliente_nombre, cuit: data.cliente_cuit,
           telefono: data.cliente_telefono, direccion: data.cliente_direccion,
           ciudad: data.cliente_ciudad, provincia: data.cliente_provincia
         }, numero);
-      } catch (e) { console.warn("upsertCliente:", e); }
-    }
+    } catch (e) { console.warn("upsertCliente:", e); }
 
-    // Registrar estimado para rentabilidad
-    if (typeof registrarEstimado === "function") {
+    // Registrar estimado (solo en nuevo)
+    if (!preEditandoId) {
       try { await registrarEstimado(data); } catch (e) { console.warn("registrarEstimado:", e); }
     }
 
     logEvent({
-      type: "ORDER_CREATED",
-      message: "PRE creado: " + numero,
+      type: preEditandoId ? "ORDER_UPDATED" : "ORDER_CREATED",
+      message: (preEditandoId ? "PRE editado: " : "PRE creado: ") + numero,
       ref: numero,
       data: { cliente: data.cliente_nombre, servicio: data.tipo_servicio, total: data.total }
     });
 
-    _invalidateCache();
-
     // Cerrar form, abrir ok modal
-    document.getElementById("modal-pre").classList.remove("active");
+    cerrarFormularioPRE();
     preGuardadoId = numero;
     const ok = document.getElementById("modal-pre-ok");
     if (ok) {
@@ -7924,7 +8238,6 @@ async function guardarPRE() {
       document.getElementById("pre-ok-cliente").textContent = data.cliente_nombre;
       document.getElementById("pre-ok-servicio").textContent = data.tipo_servicio;
       document.getElementById("pre-ok-total").textContent = _pesos(data.total);
-      // Mostrar botón de lista de materiales solo si hay items
       const btnLista = document.getElementById("btn-pre-lista-mat");
       if (btnLista) {
         if (data.materiales_cliente.length > 0) btnLista.classList.remove("hide");
@@ -7933,7 +8246,7 @@ async function guardarPRE() {
       ok.classList.add("active");
     }
 
-    showToast("✓ PRE " + numero + " guardado", "success");
+    showToast("✓ PRE " + numero + (preEditandoId ? " actualizado" : " guardado"), "success");
   } catch (err) {
     console.error("guardarPRE:", err);
     showToast("❌ Error al guardar: " + (err.message || err), "error");
@@ -7966,8 +8279,8 @@ async function crearOTEdesdePRE(numeroPRE) {
     // Abrir form OTE y precargar
     abrirFormularioOTE();
 
-    // Esperar a que el modal y los handlers estén listos
-    setTimeout(function() {
+    // Esperar a que el modal esté realmente visible antes de poblar campos
+    _modalReady(document.getElementById("modal-ote"), function() {
       // Cliente
       document.getElementById("ote-cliente-nombre").value = pre.cliente_nombre || "";
       document.getElementById("ote-cliente-cuit").value = pre.cliente_cuit || "";
@@ -8004,7 +8317,7 @@ async function crearOTEdesdePRE(numeroPRE) {
       // Recalcular
       _recalcOTETotal();
       showToast("📋 Datos cargados desde " + pre.numero, "success");
-    }, 250);
+    });
 
   } catch (err) {
     console.error("crearOTEdesdePRE:", err);
@@ -8141,9 +8454,19 @@ async function imprimirPRE_A4(numero) {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
     const cond = [];
-    if (pre.garantia)        cond.push("Garantía: " + pre.garantia);
-    if (pre.tiempo_estimado) cond.push("Tiempo estimado: " + pre.tiempo_estimado);
-    if (pre.vigencia_dias)   cond.push("Validez del presupuesto: " + pre.vigencia_dias + " días");
+    if (pre.garantia) {
+      const gVal = String(pre.garantia).trim();
+      const gTxt = /^\d+$/.test(gVal) ? gVal + " dias" : gVal;
+      cond.push("Garantia: " + gTxt);
+    }
+    if (pre.tiempo_estimado) {
+      const tVal = String(pre.tiempo_estimado).replace(/[^\x00-\x7F\u00C0-\u024F]/g, "").trim();
+      if (tVal) cond.push("Tiempo estimado: " + tVal);
+    }
+    if (pre.vigencia_dias)   cond.push("Validez: " + pre.vigencia_dias + " dias");
+    if (pre.descuento_pct && pre.descuento_pct > 0) {
+      cond.push("Descuento aplicado: " + pre.descuento_pct + "%");
+    }
     if (cond.length) {
       doc.text(cond.join("    |    "), margin, y);
       y += 5;
@@ -8331,35 +8654,6 @@ async function imprimirPRE_ListaMateriales(numero) {
                                  leyenda, tecnico, titulo}>
    Lee TODOS los datos relevantes de empresa para construir un PDF.
    Cachea durante el ciclo de vida del PDF (no entre llamadas). */
-function _loadEmpresaCfg() {
-  const claves = [
-    ["empresa_nombre",    "ELECTROMEL"],
-    ["empresa_sub",       "Servicio Técnico de Soldadoras Inverter"],
-    ["empresa_cuit",      ""],
-    ["empresa_iibb",      ""],
-    ["empresa_domicilio", ""],
-    ["empresa_ciudad",    ""],
-    ["empresa_provincia", ""],
-    ["empresa_tel",       ""],
-    ["empresa_email",     ""],
-    ["empresa_iva",       ""],
-    ["banco_nombre",      ""],
-    ["banco_alias",       ""],
-    ["banco_cbu",         ""],
-    ["leyenda_legal",     ""],
-    ["tecnico_nombre",    "Mauro Ezequiel Luque"],
-    ["tecnico_titulo",    "Técnico Electricista"]
-  ];
-  const promises = claves.map(function(c) {
-    return getCfg(c[0], c[1]).then(function(v) { return [c[0], v || c[1]]; });
-  });
-  return Promise.all(promises).then(function(pares) {
-    const o = {};
-    pares.forEach(function(p) { o[p[0]] = p[1]; });
-    return o;
-  });
-}
-
 /* _getJsPDF() — devuelve la clase jsPDF independiente del bundle UMD.
    jsPDF carga como window.jspdf.jsPDF en versiones modernas. */
 function _getJsPDF() {
@@ -8635,6 +8929,28 @@ function _pdfPieA4(doc, opts) {
 /* ═══ _pdfSectionBanner(doc, y, titulo) ═══════════════════════════
    Banner de sección: fondo gris claro, título destacado en color acento.
    Retorna la Y donde sigue el contenido. */
+/* _pdfSanitize(txt) — elimina caracteres que jsPDF/Helvetica no puede renderizar.
+   jsPDF con fuente Helvetica solo soporta Latin-1 (ISO 8859-1) extendido.
+   Emojis, símbolos Unicode > U+024F y otros caracteres especiales generan
+   cuadros o símbolos raros en el PDF. Los reemplazamos por equivalentes ASCII. */
+function _pdfSanitize(txt) {
+  if (!txt && txt !== 0) return "";
+  return String(txt)
+    /* Reemplazos semánticos comunes antes de stripear */
+    .replace(/✓|✔|☑/g, "OK")
+    .replace(/✗|✘|✕|×/g, "x")
+    .replace(/→|➜|➡/g, "->")
+    .replace(/←/g, "<-")
+    .replace(/°/g, "°")   /* grado: Latin-1, se queda */
+    .replace(/[""]/g, '"')
+    .replace(/['']/g, "'")
+    .replace(/–|—/g, "-")
+    .replace(/…/g, "...")
+    /* Strip cualquier carácter fuera de Latin Extended-A (U+0000–U+024F) */
+    .replace(/[^\x00-\x7F\u00C0-\u024F]/g, "")
+    .trim();
+}
+
 function _pdfSectionBanner(doc, y, titulo) {
   const W = PDF_A4.W;
   const margin = PDF_A4.margin;
@@ -8648,11 +8964,11 @@ function _pdfSectionBanner(doc, y, titulo) {
   doc.setFillColor.apply(doc, PDF_A4.acento);
   doc.rect(margin, y, 1.5, h, "F");
 
-  // Título
+  // Título — sanitizado
   doc.setTextColor.apply(doc, PDF_A4.texto);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.text(titulo, margin + 4, y + 5);
+  doc.text(_pdfSanitize(titulo), margin + 4, y + 5);
 
   return y + h + 3;
 }
@@ -8813,46 +9129,62 @@ function _pdfDatosCliente(doc, y, data) {
   doc.setTextColor.apply(doc, PDF_A4.texto);
   doc.setFontSize(9);
 
-  // Línea 1: Nombre + CUIT
-  doc.setFont("helvetica", "bold");
-  doc.text("Cliente / Razón Social:", margin, y);
-  doc.setFont("helvetica", "normal");
-  const labelW1 = doc.getTextWidth("Cliente / Razón Social: ");
-  doc.text(String(data.nombre || "—"), margin + labelW1, y);
+  /* Ancho fijo para etiquetas: garantiza alineación vertical limpia */
+  const LABEL_W = 44; /* mm — suficiente para "Cliente / Razón Social" */
 
-  if (data.cuit) {
-    const xCuit = margin + 110;
+  /* ── Función interna: dibuja label+valor con alineación fija ── */
+  function _campo(labelTxt, valorTxt, xStart, maxW) {
+    xStart = xStart || margin;
+    maxW = maxW || (W - xStart - margin);
     doc.setFont("helvetica", "bold");
-    doc.text("CUIT/DNI:", xCuit, y);
+    doc.text(labelTxt + ":", xStart, y);
     doc.setFont("helvetica", "normal");
-    doc.text(String(data.cuit), xCuit + doc.getTextWidth("CUIT/DNI: "), y);
+    const xVal = xStart + LABEL_W;
+    const lines = doc.splitTextToSize(String(valorTxt || "—"), maxW - LABEL_W);
+    doc.text(lines, xVal, y);
+    return lines.length;
+  }
+
+  /* Línea 1: Nombre */
+  _campo("Cliente / Razon Social", _pdfSanitize(data.nombre) || "—");
+  /* CUIT en la misma línea, a la derecha */
+  if (data.cuit) {
+    const xRight = margin + 120;
+    doc.setFont("helvetica", "bold");
+    doc.text("CUIT/DNI:", xRight, y);
+    doc.setFont("helvetica", "normal");
+    doc.text(_pdfSanitize(String(data.cuit)), xRight + 22, y);
   }
   y += 5;
 
-  // Línea 2: Dirección completa + Teléfono
+  /* Línea 2: Dirección — ocupa todo el ancho disponible (sin compartir con Tel) */
   const dirParts = [];
-  if (data.direccion) dirParts.push(data.direccion);
-  if (data.ciudad)    dirParts.push(data.ciudad);
-  if (data.provincia) dirParts.push(data.provincia);
-  if (data.cp)        dirParts.push("CP " + data.cp);
-  const dirTxt = dirParts.length ? dirParts.join(", ") : "—";
+  if (data.direccion) dirParts.push(_pdfSanitize(data.direccion));
+  if (data.ciudad)    dirParts.push(_pdfSanitize(data.ciudad));
+  if (data.provincia) dirParts.push(_pdfSanitize(data.provincia));
+  if (data.cp)        dirParts.push("CP " + _pdfSanitize(data.cp));
+  const dirTxt = dirParts.filter(Boolean).length ? dirParts.filter(Boolean).join(", ") : "—";
 
   doc.setFont("helvetica", "bold");
-  doc.text("Dirección:", margin, y);
+  doc.text("Direccion:", margin, y);
   doc.setFont("helvetica", "normal");
-  const labelW2 = doc.getTextWidth("Dirección: ");
-  const wDir = Math.min(W - margin - labelW2 - 60, 120);
-  const dirLines = doc.splitTextToSize(dirTxt, wDir);
-  doc.text(dirLines, margin + labelW2, y);
-
-  if (data.telefono) {
-    const xTel = margin + labelW2 + wDir + 4;
-    doc.setFont("helvetica", "bold");
-    doc.text("Tel:", xTel, y);
-    doc.setFont("helvetica", "normal");
-    doc.text(String(data.telefono), xTel + doc.getTextWidth("Tel: "), y);
-  }
+  const xDirVal = margin + LABEL_W;
+  /* Ancho completo para la dirección — evita solapamiento con el teléfono */
+  const dirMaxW = W - xDirVal - margin;
+  const dirLines = doc.splitTextToSize(dirTxt, dirMaxW);
+  doc.text(dirLines, xDirVal, y);
   y += Math.max(5, dirLines.length * 4.5);
+
+  /* Línea 3: Teléfono — línea propia, nunca se solapa con la dirección */
+  if (data.telefono) {
+    doc.setFont("helvetica", "bold");
+    doc.text("Tel:", margin, y);
+    doc.setFont("helvetica", "normal");
+    const telStr = String(data.telefono).replace(/(\d{3,4})(\d{4})(\d{4})/, "$1 $2 $3") ||
+                   String(data.telefono);
+    doc.text(_pdfSanitize(telStr), margin + LABEL_W, y);
+    y += 5;
+  }
 
   return y + 1;
 }
@@ -8866,9 +9198,9 @@ function _pdfLineaCampo(doc, y, label, value, x) {
   doc.setTextColor.apply(doc, PDF_A4.texto);
   doc.setFontSize(9);
   doc.setFont("helvetica", "bold");
-  doc.text(label + ":", x, y);
+  doc.text(_pdfSanitize(label) + ":", x, y);
   doc.setFont("helvetica", "normal");
-  doc.text(String(value || "—"), x + doc.getTextWidth(label + ": "), y);
+  doc.text(_pdfSanitize(String(value || "—")), x + doc.getTextWidth(_pdfSanitize(label) + ": "), y);
   return y + 5;
 }
 
@@ -8889,139 +9221,6 @@ function _pdfCheckSpaceOrAddPage(doc, y, needed, pageState) {
 /* ════════════════════════════════════════════════════════════════
    FIN HELPERS PDF UNIFICADOS
    ════════════════════════════════════════════════════════════════ */
-
-/* _pdfHeaderING (versión vieja) — Será reemplazada en D2 por
-   _pdfHeaderA4. Mientras tanto sigue funcionando para no romper
-   los PDFs ING/OTT actuales. */
-function _pdfHeaderING(doc, W, numero, fecha, cfg) {
-  // Banda fondo gris oscuro
-  doc.setFillColor(45, 45, 45);
-  doc.rect(0, 0, W, 52, "F");
-
-  // Franja dorada al costado izquierdo
-  doc.setFillColor(232, 160, 32);
-  doc.rect(0, 0, 3, 52, "F");
-
-  // Logo
-  try {
-    if (typeof PDF_LOGO === "string" && PDF_LOGO.length > 100) {
-      doc.addImage(PDF_LOGO, "JPEG", 8, 6, 40, 40);
-    }
-  } catch (e) { console.warn("logo PDF:", e); }
-
-  // Datos empresa al lado del logo
-  doc.setTextColor(232, 160, 32);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(20);
-  doc.text(cfg.empresa_nombre || "ELECTROMEL", 56, 14);
-
-  doc.setTextColor(220, 220, 220);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.text(cfg.empresa_sub || "", 56, 20);
-
-  doc.setFontSize(8);
-  doc.setTextColor(180, 180, 180);
-  let y = 26;
-  if (cfg.empresa_cuit) { doc.text("CUIT: " + cfg.empresa_cuit, 56, y); y += 4; }
-  if (cfg.empresa_iibb) { doc.text("IIBB: " + cfg.empresa_iibb, 56, y); y += 4; }
-  if (cfg.empresa_iva)  { doc.text("Cond. IVA: " + cfg.empresa_iva, 56, y); y += 4; }
-
-  // Datos contacto a la derecha
-  doc.setTextColor(220, 220, 220);
-  doc.setFontSize(8);
-  let yr = 14;
-  if (cfg.empresa_tel)   { doc.text("Tel: " + cfg.empresa_tel, W - 8, yr, { align: "right" }); yr += 4; }
-  if (cfg.empresa_email) { doc.text(cfg.empresa_email, W - 8, yr, { align: "right" }); yr += 4; }
-  if (cfg.empresa_domicilio) {
-    doc.text(cfg.empresa_domicilio, W - 8, yr, { align: "right" }); yr += 4;
-  }
-  if (cfg.empresa_ciudad || cfg.empresa_provincia) {
-    doc.text((cfg.empresa_ciudad || "") + (cfg.empresa_provincia ? ", " + cfg.empresa_provincia : ""),
-             W - 8, yr, { align: "right" });
-  }
-
-  // Banda dorada con título
-  doc.setFillColor(232, 160, 32);
-  doc.rect(0, 52, W, 12, "F");
-  doc.setTextColor(20, 20, 20);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(13);
-  doc.text("COMPROBANTE DE INGRESO", W / 2, 60.5, { align: "center" });
-
-  // Sub-banda con número y fecha
-  doc.setFillColor(28, 28, 28);
-  doc.rect(0, 64, W, 8, "F");
-  doc.setTextColor(232, 160, 32);
-  doc.setFont("courier", "bold");
-  doc.setFontSize(11);
-  doc.text(numero, 8, 69.5);
-
-  doc.setTextColor(220, 220, 220);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  const fechaStr = _fmtFechaLarga(fecha);
-  doc.text(fechaStr, W - 8, 69.5, { align: "right" });
-
-  return 78; // Y inicial del contenido
-}
-
-/* _pdfPieING (versión vieja) — Será reemplazada en D2. */
-function _pdfPieING(doc, W, H, cfg, pageNum, totalPages) {
-  const yBase = H - 18;
-
-  // Banda gris en el pie
-  doc.setFillColor(35, 35, 35);
-  doc.rect(0, yBase, W, 18, "F");
-
-  // Leyenda legal centrada
-  doc.setTextColor(180, 180, 180);
-  doc.setFont("helvetica", "italic");
-  doc.setFontSize(7);
-  if (cfg.leyenda_legal) {
-    const lines = doc.splitTextToSize(cfg.leyenda_legal, W - 30);
-    doc.text(lines, W / 2, yBase + 4, { align: "center" });
-  }
-
-  // "GRACIAS POR CONFIAR EN ELECTROMEL"
-  doc.setTextColor(232, 160, 32);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.text("GRACIAS POR CONFIAR EN ELECTROMEL", W / 2, yBase + 13, { align: "center" });
-
-  // Página y fecha de emisión
-  doc.setTextColor(140, 140, 140);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7);
-  doc.text("Pág. " + pageNum + " de " + totalPages, 8, yBase + 16);
-  doc.text("Emitido: " + new Date().toLocaleString("es-AR"), W - 8, yBase + 16, { align: "right" });
-}
-
-/* _pdfSectionTitle(doc, W, titulo, y) — banda dorada de sección */
-function _pdfSectionTitle(doc, W, titulo, y) {
-  doc.setFillColor(232, 160, 32);
-  doc.rect(8, y, W - 16, 7, "F");
-  doc.setTextColor(20, 20, 20);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.text(titulo, 11, y + 5);
-  return y + 11;
-}
-
-/* _pdfField(doc, label, value, x, y, ancho) — etiqueta + valor */
-function _pdfField(doc, label, value, x, y, ancho) {
-  ancho = ancho || 80;
-  doc.setTextColor(120, 120, 120);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(7);
-  doc.text((label || "").toUpperCase(), x, y);
-  doc.setTextColor(30, 30, 30);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  const lines = doc.splitTextToSize(String(value || "—"), ancho);
-  doc.text(lines, x, y + 4);
-  return y + 4 + (lines.length * 4) + 3;
-}
 
 /* _fmtFechaLarga(iso) → "06 de mayo de 2026" */
 function _fmtFechaLarga(iso) {
@@ -9688,14 +9887,23 @@ const FinanceService = (function() {
 
   /* ── canAddIncome(orderId) ────────────────────────────────── */
   /* Retorna Promise<boolean>: true si la orden NO tiene aún un income
-     registrado (evita doble cobro al marcar entregado dos veces). */
+     registrado (evita doble cobro al marcar entregado dos veces).
+     Usa el índice related_order_id para evitar un full table scan. */
   function canAddIncome(orderId) {
     if (!orderId) return Promise.resolve(false);
-    return dbGetAll("finance_movements", false).then(function(movs) {
-      const existe = movs.some(function(m) {
-        return m.related_order_id === orderId && m.type === TYPES.INCOME;
-      });
-      return !existe;
+    return new Promise(function(resolve, reject) {
+      _dbSafe("finance_movements", "readonly", function(tx) {
+        const idx = tx.objectStore("finance_movements").index("related_order_id");
+        const req = idx.getAll(IDBKeyRange.only(orderId));
+        req.onsuccess = function() {
+          const movs = req.result || [];
+          const tieneIncome = movs.some(function(m) {
+            return m.type === TYPES.INCOME;
+          });
+          resolve(!tieneIncome);
+        };
+        req.onerror = function() { reject(req.error); };
+      }, "canAddIncome");
     });
   }
 
@@ -9903,19 +10111,13 @@ const FinanceService = (function() {
         // Sin cambio significativo
         return null;
       }
-      // Si diff > 0: gasto aumentó → registrar EXPENSE adicional
-      // Si diff < 0: gasto disminuyó → registrar reverso (income negativo NO es válido,
-      //   por eso registramos un EXPENSE con monto negativo "lógico" usando
-      //   un movimiento del tipo income con category de ajuste? NO — preferimos
-      //   un EXPENSE positivo con flag de ajuste y description clara.
-      //   Decisión: para diff < 0 registramos un INCOME con category OTHER_EXPENSE
-      //   marcado como ajuste — pero eso ensuciaría reportes.
-      //   MEJOR: registrar siempre un EXPENSE pero con monto |diff|, y en description
-      //   indicar "AJUSTE +/-". Para reportes el net se calcula sumando ambos.
-      //   PARA SER LIMPIOS: usamos un campo `is_adjustment` y `adjusts_tx_id`.
+      /* Siempre EXPENSE con flag is_adjustment para no contaminar reportes de ingresos.
+         Para reducciones: amount es negativo conceptualmente pero registrado como positivo
+         con description "AJUSTE (-)" — los reportes deben sumar (EXPENSE + ajuste).
+         Esto es más limpio que crear un INCOME falso que distorsionaría el total de ingresos. */
       const isReduction = diff < 0;
       return createMovement({
-        type:             isReduction ? TYPES.INCOME : TYPES.EXPENSE,
+        type:             TYPES.EXPENSE,      /* siempre EXPENSE, nunca INCOME */
         category:         orig.category,
         amount:           Math.abs(diff),
         date:             newData.date || new Date().toISOString().slice(0, 10),
@@ -9928,6 +10130,7 @@ const FinanceService = (function() {
         // Marcar la relación entre los movimientos
         adjMov.is_adjustment = true;
         adjMov.adjusts_tx_id = originalTxId;
+        adjMov.is_reduction  = isReduction;   /* flag extra para que reportes puedan netearlo */
         return dbPut("finance_movements", adjMov).then(function() {
           logEvent({
             type: "EXPENSE_ADJUSTED",
@@ -10201,38 +10404,189 @@ function getWhatsAppTemplate(estadoKey) {
   });
 }
 
-/* buildWhatsAppMessage(template, vars) → string
-   Reemplaza {cliente} {equipo} {numero} {total} {guia} por valores reales.
-   Variables faltantes se dejan vacías. Total se formatea con _pesos. */
-function buildWhatsAppMessage(template, vars) {
-  if (!template) return "";
+/* buildWhatsAppMessage(estadoOTemplate, vars) → Promise<string>
+   IMPORTANTE: acepta tanto un estado-key (string como "listo_retirar")
+   como una plantilla directa. Siempre retorna Promise para uso uniforme.
+   Reemplaza {cliente} {equipo} {numero} {total} {guia} {garantia} por valores reales. */
+function buildWhatsAppMessage(estadoOTemplate, vars) {
   vars = vars || {};
-  return String(template)
-    .replace(/\{cliente\}/g, vars.cliente || "")
-    .replace(/\{equipo\}/g,  vars.equipo  || "")
-    .replace(/\{numero\}/g,  vars.numero  || "")
-    .replace(/\{total\}/g,   vars.total !== undefined && vars.total !== null && vars.total !== ""
-                              ? _pesos(vars.total) : "")
-    .replace(/\{guia\}/g,    vars.guia    || "")
-    .trim();
+
+  /* Si el string parece un estado-key (sin espacios, sin {), leer template de DB */
+  const esEstadoKey = estadoOTemplate &&
+                      typeof estadoOTemplate === "string" &&
+                      !/[{}\s]/.test(estadoOTemplate) &&
+                      WA_DEFAULTS[estadoOTemplate] !== undefined;
+
+  /* Función de interpolación */
+  function _interpolar(tmpl) {
+    if (!tmpl) return "";
+    return String(tmpl)
+      .replace(/\{cliente\}/g,  vars.cliente   || "")
+      .replace(/\{equipo\}/g,   vars.equipo    || "")
+      .replace(/\{numero\}/g,   vars.numero    || "")
+      .replace(/\{total\}/g,    (vars.total !== undefined && vars.total !== null && vars.total !== "")
+                                  ? (typeof vars.total === "number" ? _pesos(vars.total) : vars.total)
+                                  : "")
+      .replace(/\{guia\}/g,     vars.guia      || "")
+      .replace(/\{garantia\}/g, vars.garantia  || "")
+      .trim();
+  }
+
+  if (esEstadoKey) {
+    return getWhatsAppTemplate(estadoOTemplate).then(function(tmpl) {
+      return _interpolar(tmpl);
+    });
+  }
+
+  /* Es una plantilla directa — resolver inmediatamente */
+  return Promise.resolve(_interpolar(estadoOTemplate));
+}
+
+/* _estadoToWaKey(estado) — convierte estado snake_case al key de WA_DEFAULTS */
+function _estadoToWaKey(estado) {
+  const map = {
+    "ingresado":           "ingreso",
+    "en_diagnostico":      "diagnostico",
+    "presupuesto_enviado": "presupuesto",
+    "aprobado":            "aprobado",
+    "espera_componentes":  "componentes",
+    "en_reparacion":       "reparacion",
+    "reparado":            "reparado",
+    "listo_para_retirar":  "listo_retirar",
+    "prep_envio":          "prep_envio",
+    "enviado":             "enviado",
+    "entregado":           "entregado",
+    "pagado":              "entregado",
+    "rechazado":           "rechazado",
+    "rechazada_entregada": "rechazado",
+    "pendiente":           "presupuesto",
+    "pendiente_pago":      "listo_retirar",
+    "pendiente_saldo":     "listo_retirar"
+  };
+  return map[estado] || "ingreso";
 }
 
 /* openWhatsApp(telefono, mensaje) — abre wa.me con el mensaje pre-armado.
-   Limpia el teléfono (solo dígitos) y agrega 54 si no está. */
+   Versión robusta para Android/PWA:
+   - Limpia el teléfono (solo dígitos) y agrega 549 (Argentina móvil) si no está
+   - Usa window.location.href en vez de window.open (evita bloqueo de popups en PWA)
+   - Fallback: copiar mensaje + toast con instrucciones */
 function openWhatsApp(telefono, mensaje) {
   if (!telefono) {
-    showToast("⚠️ Cliente sin teléfono", "warn");
+    _waFallback(mensaje, "Sin teléfono registrado");
     return;
   }
   let tel = String(telefono).replace(/\D/g, "");
-  if (!tel) {
-    showToast("⚠️ Teléfono inválido", "warn");
+  if (!tel || tel.length < 6) {
+    _waFallback(mensaje, "Teléfono inválido: " + telefono);
     return;
   }
-  // Argentina: si no empieza con 54, asumimos código de país
-  if (!tel.startsWith("54")) tel = "54" + tel;
+  /* Argentina:
+     - Si empieza con 549 → ya está bien (móvil con código de país)
+     - Si empieza con 54  → agregar 9 para WhatsApp móvil (549)
+     - Si no empieza con 54 → agregar 549                            */
+  if (tel.startsWith("549")) {
+    // ok
+  } else if (tel.startsWith("54")) {
+    tel = "549" + tel.slice(2);
+  } else {
+    tel = "549" + tel;
+  }
+
   const url = "https://wa.me/" + tel + "?text=" + encodeURIComponent(mensaje || "");
-  window.open(url, "_blank");
+
+  /* Intentar abrir. En PWA instalada en Android, window.open puede ser bloqueado.
+     Usamos un enlace <a> temporal con click() que no requiere popup permission. */
+  try {
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function() {
+      if (document.body.contains(a)) document.body.removeChild(a);
+    }, 300);
+    /* No hay fallback automático a los 1.5s — document.hidden no es
+       confiable en Android PWA instalada y podría sobreescribir el
+       portapapeles del usuario. El usuario puede usar el botón 📋 si
+       WhatsApp no abre. */
+  } catch(e) {
+    console.warn("openWhatsApp link:", e);
+    _waFallback(mensaje, "No se pudo abrir WhatsApp");
+  }
+}
+
+/* _waCopiar(mensaje, silencioso) — copia el mensaje al portapapeles */
+function _waCopiar(mensaje, silencioso) {
+  if (!mensaje) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(mensaje).then(function() {
+        if (!silencioso) showToast("📋 Mensaje copiado", "success");
+      }).catch(function() {
+        _waFallbackLegacy(mensaje, silencioso);
+      });
+    } else {
+      _waFallbackLegacy(mensaje, silencioso);
+    }
+  } catch(e) {
+    _waFallbackLegacy(mensaje, silencioso);
+  }
+}
+
+function _waFallbackLegacy(mensaje, silencioso) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = mensaje;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+    if (!silencioso) showToast("📋 Mensaje copiado", "success");
+  } catch(e) {
+    console.warn("_waFallbackLegacy:", e);
+  }
+}
+
+/* _waFallback(mensaje, motivo) — si WhatsApp no se puede abrir: modal con el texto */
+function _waFallback(mensaje, motivo) {
+  showToast("⚠️ " + (motivo || "No se pudo abrir WhatsApp"), "warn");
+  if (mensaje) {
+    _waCopiar(mensaje, false);
+    /* Mostrar modal con el mensaje para que pueda copiarlo / enviarlo manualmente */
+    _abrirModalMensajeWA(mensaje);
+  }
+}
+
+/* _abrirModalMensajeWA(mensaje) — modal simple para mostrar/copiar el texto */
+function _abrirModalMensajeWA(mensaje) {
+  /* Reusar o crear modal temporal */
+  let m = document.getElementById("modal-wa-fallback");
+  if (!m) {
+    m = document.createElement("div");
+    m.id = "modal-wa-fallback";
+    m.className = "modal";
+    m.innerHTML =
+      '<div class="modal-header">' +
+        '<button class="modal-close" type="button" onclick="document.getElementById(\'modal-wa-fallback\').classList.remove(\'active\')">×</button>' +
+        '<div class="modal-title">💬 Mensaje WhatsApp</div>' +
+      '</div>' +
+      '<div class="modal-body">' +
+        '<div class="dim txt-sm mb-6">El mensaje fue copiado al portapapeles. También podés leerlo acá:</div>' +
+        '<textarea id="wa-fallback-texto" rows="8" style="width:100%;background:var(--surface-3);color:var(--texto);border:1px solid var(--borde-2);border-radius:var(--r-sm);padding:10px;font-size:13px;resize:vertical;" readonly></textarea>' +
+      '</div>' +
+      '<div class="modal-footer">' +
+        '<button class="btn btn-primary btn-block" type="button" onclick="_waCopiar(document.getElementById(\'wa-fallback-texto\').value, false)">📋 Copiar mensaje</button>' +
+      '</div>';
+    document.body.appendChild(m);
+  }
+  const ta = document.getElementById("wa-fallback-texto");
+  if (ta) ta.value = mensaje;
+  m.classList.add("active");
 }
 
 /* ── Mapa: ID del input → clave del config store ───────────── */
@@ -10286,10 +10640,6 @@ const CFG_FIELDS = {
   "cfg-wa-rec-30":        { key: "wa_rec_30" },
   "cfg-wa-rec-60":        { key: "wa_rec_60" },
   "cfg-wa-rec-120":       { key: "wa_rec_120" },
-  // Drive
-  "cfg-drive-key":        { key: "drive_key" },
-  "cfg-drive-clientid":   { key: "drive_clientid" },
-  "cfg-drive-folder":     { key: "drive_folder" },
   // Backup
   "cfg-autobackup":       { key: "autobackup_enabled", type: "bool" },
   // Escala impresión
@@ -10589,7 +10939,8 @@ function _buildCollapsibles(panelId, opts) {
    ════════════════════════════════════════════════════════════════ */
 
 const BACKUP_STORES = [
-  "ingresos", "ordenes", "exteriors", "presupuestos", "egresos",
+  "ingresos", "ordenes", "exteriors", "presupuestos",
+  /* "egresos" eliminado en DB v11 — era store legacy sin uso activo */
   "config", "basePeriodos", "finance_movements",
   "system_logs", "clientes", "rentabilidad_records"
 ];
@@ -10906,7 +11257,8 @@ function resetTodosContadores() {
 /* Stores que se vacían SIEMPRE en reset completo */
 const RESET_STORES_ALWAYS = [
   "ingresos", "ordenes", "exteriors", "presupuestos",
-  "egresos", "finance_movements", "system_logs", "rentabilidad_records"
+  /* "egresos" eliminado en v11 */
+  "finance_movements", "system_logs", "rentabilidad_records"
 ];
 
 /* Claves de config que se ponen en 0 (los 4 contadores) */
@@ -10945,7 +11297,6 @@ function abrirModalResetCompleto() {
     ordenes: "🔧 OT Taller (OTT)",
     exteriors: "🚐 OT Exterior (OTE)",
     presupuestos: "📝 Presupuestos (PRE)",
-    egresos: "➖ Egresos manuales",
     finance_movements: "💳 Movimientos financieros",
     rentabilidad_records: "📊 Análisis de rentabilidad",
     system_logs: "🔍 Entradas de auditoría"
@@ -11074,7 +11425,7 @@ async function ejecutarResetCompleto() {
     // 7. Refrescar UI
     cerrarModalResetCompleto();
     actualizarInfoSistema();
-    if (typeof actualizarBaseHeader === "function") actualizarBaseHeader();
+    actualizarBaseHeader();
 
     showToast("✅ Reset completo realizado. Backup descargado.", "success");
 
@@ -11144,7 +11495,9 @@ const SEMAFORO_REGLAS = {
 
 /* Estados finales (gris/archivado) */
 const ESTADOS_FINALES = new Set([
-  "entregado", "pagado", "rechazada_entregada", "rechazado"
+  "entregado", "pagado", "rechazada_entregada", "rechazado",
+  "archivado_por_ott",   // ING convertido a OTT
+  "archivado_por_ote"    // PRE convertido a OTE
 ]);
 
 /* Estados que disparan recordatorios WhatsApp */
@@ -11224,7 +11577,9 @@ function getLabelEstado(estado) {
     "pagado":               "Pagado",
     "pendiente":            "Pendiente",
     "aprobado_pre":         "Aprobado",
-    "rechazado":            "Rechazado"
+    "rechazado":            "Rechazado",
+    "archivado_por_ott":    "Convertido a OTT",
+    "archivado_por_ote":    "Convertido a OTE"
   };
   return labels[estado] || estado || "—";
 }
@@ -11351,6 +11706,12 @@ async function _cargarTodosLosRegistros() {
   });
 
   presupuestos.forEach(function(r) {
+    /* Si el PRE tiene flag archivado=true (fue convertido a OTE),
+       forzar un estado que esté en ESTADOS_FINALES para que salga
+       del panel activo y vaya a la sección "Archivados". */
+    const estadoFinal = (r.archivado && !ESTADOS_FINALES.has(r.estado || ""))
+                        ? "archivado_por_ote"
+                        : (r.estado || "pendiente");
     registros.push({
       numero: r.numero,
       tipo: "PRE",
@@ -11359,9 +11720,10 @@ async function _cargarTodosLosRegistros() {
       equipo_marca: "",
       equipo_modelo: r.equipo_modelo || "",
       falla: r.problema || "",
-      estado: r.estado || "pendiente",
+      estado: estadoFinal,
       fecha: r.fecha,
       creado_at: r.creado_at || r.fecha,
+      actualizado_at: r.actualizado_at,
       total: parseFloat(r.total) || 0,
       raw: r
     });
@@ -11406,8 +11768,12 @@ async function renderPanelPrincipal() {
 
     // Calcular color y ordenar
     filtrados.forEach(function(r) {
-      r._color = getColorSemaforo(r.estado, r.creado_at);
-      r._horas = getEdadHoras(r.creado_at);
+      /* Usar actualizado_at (último cambio de estado) si existe; sino creado_at.
+         Esto corrige el semáforo: una orden en "reparado" desde hace 2h es verde,
+         aunque lleve 10 días desde la creación. */
+      const fechaRef = r.actualizado_at || r.creado_at;
+      r._color = getColorSemaforo(r.estado, fechaRef);
+      r._horas = getEdadHoras(fechaRef);
     });
     filtrados.sort(function(a, b) {
       const oa = getOrdenSemaforo(a._color);
@@ -11457,7 +11823,8 @@ async function renderPanelPrincipal() {
 function _actualizarStatsPanel(activos) {
   let rojo = 0, amarillo = 0, verde = 0;
   activos.forEach(function(r) {
-    const color = getColorSemaforo(r.estado, r.creado_at);
+    const fechaRef = r.actualizado_at || r.creado_at;
+    const color = getColorSemaforo(r.estado, fechaRef);
     if (color === "rojo") rojo++;
     else if (color === "amarillo") amarillo++;
     else if (color === "verde") verde++;
@@ -11527,9 +11894,7 @@ function _crearTarjetaRegistro(r) {
     btn.textContent = "🔧 Crear OTT desde este ingreso";
     btn.addEventListener("click", function(e) {
       e.stopPropagation();
-      if (typeof crearOTTdesdeING === "function") {
-        crearOTTdesdeING(r.numero);
-      }
+      crearOTTdesdeING(r.numero);
     });
     action.appendChild(btn);
     card.appendChild(action);
@@ -11581,16 +11946,9 @@ async function renderArchivados() {
   }
 }
 
-/* ── Auto-refresh del panel cada vez que se cambia a la pestaña ── */
-/* Se conecta más abajo al wrapping de showTab */
-
-/* abrirDetalle(numero, tipo) — placeholder, el modal va en bloque C */
+/* abrirDetalle(numero, tipo) — wrapper legacy → abrirModalDetalle */
 function abrirDetalle(numero, tipo) {
-  if (typeof abrirModalDetalle === "function") {
-    abrirModalDetalle(numero, tipo);
-  } else {
-    showToast("Detalle: " + numero + " — modal en bloque C", "info");
-  }
+  abrirModalDetalle(numero, tipo);
 }
 
 /* ════════════════════════════════════════════════════════════════
@@ -11719,8 +12077,9 @@ function _renderModalDetalle() {
       ["Modelo / Equipo", r.equipo_modelo],
       ["Problema", r.problema],
       ["Fecha", _fmtFechaCorta(r.fecha)],
-      ["Validez", r.vigencia_dias ? r.vigencia_dias + " días" : "—"]
-    ]));
+      ["Validez", r.vigencia_dias ? r.vigencia_dias + " días" : "—"],
+      r.convertido_a_ote ? ["OTE generada", r.convertido_a_ote] : null
+    ].filter(Boolean)));
   }
 
   // === Diagnóstico y trabajo (OTT) ===
@@ -11789,18 +12148,28 @@ function _renderModalDetalle() {
     ];
     body.appendChild(_crearCardDetalle("💰 Presupuesto", filas));
   } else if (tipo === "OTE" || tipo === "PRE") {
+    const pagosOTE = (r.r && Array.isArray(r.r.pagos)) ? r.r.pagos : [];
+    const pagadoOTE = pagosOTE.reduce(function(a,p){return a+(parseFloat(p.monto)||0);},0);
+    const saldoOTE = Math.max(0, (parseFloat(r.total)||0) - pagadoOTE);
     body.appendChild(_crearCardDetalle("💰 Costos", [
       ["Subtotal trabajo", _pesos(r.sub_trabajo || 0)],
       ["Subtotal materiales", _pesos(r.sub_materiales || 0)],
       ["Mano de obra", _pesos(r.mano_obra || 0)],
       ["Viático", _pesos(r.viatico || 0)],
-      ["TOTAL", _pesos(r.total || 0)]
-    ]));
+      ["TOTAL", _pesos(r.total || 0)],
+      pagadoOTE > 0 ? ["Pagado", _pesos(pagadoOTE)] : null,
+      saldoOTE > 0 ? ["Saldo pendiente", _pesos(saldoOTE)] : null
+    ].filter(Boolean)));
   }
 
-  // === Historial de pagos (OTT) ===
-  if (tipo === "OTT" && r.r && Array.isArray(r.r.pagos) && r.r.pagos.length > 0) {
+  // === Historial de pagos (OTT / OTE / PRE) ===
+  if (r.r && Array.isArray(r.r.pagos) && r.r.pagos.length > 0) {
     body.appendChild(_crearCardHistorialPagos(r.r.pagos));
+  }
+
+  // === Botón pago parcial (OTT / OTE / PRE — no ING) ===
+  if (!archivado && (tipo === "OTT" || tipo === "OTE" || tipo === "PRE")) {
+    body.appendChild(_crearCardBotonPago(r.numero));
   }
 
   // === Cambio de estado ===
@@ -11899,6 +12268,26 @@ function _crearCardTabla(titulo, items) {
   return card;
 }
 
+/* _crearCardBotonPago(numero) — tarjeta con botón para registrar pago parcial */
+function _crearCardBotonPago(numero) {
+  const card = document.createElement("div");
+  card.className = "card";
+  const t = document.createElement("div");
+  t.className = "card-title";
+  t.textContent = "💵 Registrar pago";
+  card.appendChild(t);
+  const btn = document.createElement("button");
+  btn.className = "btn btn-primary btn-block";
+  btn.type = "button";
+  btn.textContent = "💵 Cargar pago / seña";
+  btn.addEventListener("click", function() {
+    cerrarModalDetalle();
+    setTimeout(function() { abrirPagoParcial(numero); }, 100);
+  });
+  card.appendChild(btn);
+  return card;
+}
+
 /* _crearCardHistorialPagos(pagos[]) */
 function _crearCardHistorialPagos(pagos) {
   const card = document.createElement("div");
@@ -11949,7 +12338,8 @@ function _crearCardCambioEstado(estadoActual, tipo) {
 
   const help = document.createElement("div");
   help.className = "dim txt-sm mt-6";
-  help.textContent = "Antigüedad actual: " + formatAntiguedad(getEdadHoras(detalleActual.registro.creado_at));
+  const fechaRefDetalle = detalleActual.registro.actualizado_at || detalleActual.registro.creado_at;
+  help.textContent = "En este estado: " + formatAntiguedad(getEdadHoras(fechaRefDetalle));
   card.appendChild(help);
 
   return card;
@@ -11980,6 +12370,11 @@ function _crearCardImpresion(tipo) {
       { label: "🖨️ PDF A4",      fn: function() { imprimirOTE_A4(numero); }}
     ],
     "PRE": [
+      { label: "✏️ Editar presupuesto", fn: function() {
+          cerrarModalDetalle();
+          setTimeout(function() { abrirEdicionPRE(numero); }, 100);
+        }, primary: true
+      },
       { label: "🖨️ PDF Presupuesto", fn: function() { imprimirPRE_A4(numero); }},
       { label: "🛍️ PDF Materiales cliente", fn: function() { imprimirPRE_ListaMateriales(numero); }}
     ]
@@ -11987,7 +12382,7 @@ function _crearCardImpresion(tipo) {
   const btns = fnMap[tipo] || [];
   btns.forEach(function(b) {
     const btn = document.createElement("button");
-    btn.className = "btn btn-ghost btn-block";
+    btn.className = b.primary ? "btn btn-primary btn-block" : "btn btn-ghost btn-block";
     btn.type = "button";
     btn.textContent = b.label;
     btn.addEventListener("click", b.fn);
@@ -12010,27 +12405,70 @@ function _crearCardWhatsApp(reg, tipo) {
   const tel = reg.cliente_telefono || "";
   const cli = reg.cliente_nombre || "";
   const eq = reg.equipo_tipo || reg.tipo_servicio || "";
+  const total = parseFloat(reg.total) || 0;
+  const guia = reg.encomienda_retorno_guia || reg.encomienda_guia || "";
+  const garantia = reg.garantia || "";
+  const waKey = _estadoToWaKey(reg.estado || "ingresado");
 
+  /* Mostrar mensaje que se enviará ANTES de tocar (legibilidad táctil) */
+  const preview = document.createElement("div");
+  preview.style.cssText = "font-size:12px;color:var(--texto-2);margin-bottom:8px;padding:8px;background:var(--surface-2);border-radius:var(--r-sm);border:1px solid var(--borde);min-height:40px;";
+  preview.textContent = "Cargando…";
+  card.appendChild(preview);
+
+  /* Pre-cargar el mensaje para preview */
+  buildWhatsAppMessage(waKey, {
+    cliente: cli, equipo: eq, numero: reg.numero,
+    total: total, guia: guia, garantia: garantia
+  }).then(function(msg) {
+    preview.textContent = msg || "(sin plantilla configurada)";
+  });
+
+  /* Fila de botones */
+  const btnRow = document.createElement("div");
+  btnRow.style.cssText = "display:flex;gap:8px;";
+
+  /* Botón principal: ENVIAR */
   const btn = document.createElement("button");
-  btn.className = "btn btn-success btn-block";
+  btn.className = "btn btn-success";
+  btn.style.flex = "1";
   btn.type = "button";
-  btn.textContent = "📲 Enviar mensaje";
+  btn.textContent = "📲 Enviar";
   btn.addEventListener("click", function() {
-    const estado = reg.estado;
-    const total = reg.total || 0;
-    const guia = reg.encomienda_retorno_guia || reg.encomienda_guia || "";
-    if (typeof buildWhatsAppMessage === "function") {
-      buildWhatsAppMessage(estado, {
+    if (!tel) {
+      showToast("⚠️ El cliente no tiene teléfono registrado", "warn");
+      return;
+    }
+    const msgActual = preview.textContent;
+    if (!msgActual || msgActual === "Cargando…") {
+      showToast("Generando mensaje…", "info");
+      buildWhatsAppMessage(waKey, {
         cliente: cli, equipo: eq, numero: reg.numero,
-        total: _pesos(total), guia: guia
+        total: total, guia: guia, garantia: garantia
       }).then(function(msg) {
         openWhatsApp(tel, msg);
       });
     } else {
-      openWhatsApp(tel, "Hola " + cli + ", consulta sobre " + reg.numero);
+      openWhatsApp(tel, msgActual);
     }
   });
-  card.appendChild(btn);
+
+  /* Botón secundario: COPIAR */
+  const btnCopy = document.createElement("button");
+  btnCopy.className = "btn btn-ghost";
+  btnCopy.type = "button";
+  btnCopy.title = "Copiar mensaje";
+  btnCopy.textContent = "📋";
+  btnCopy.addEventListener("click", function() {
+    const msgActual = preview.textContent;
+    if (msgActual && msgActual !== "Cargando…") {
+      _waCopiar(msgActual, false);
+    }
+  });
+
+  btnRow.appendChild(btn);
+  btnRow.appendChild(btnCopy);
+  card.appendChild(btnRow);
   return card;
 }
 
@@ -12063,9 +12501,8 @@ async function guardarCambiosDetalle() {
       }
       // Cerrar registro real de rentabilidad
       try {
-        if (typeof cerrarRegistroReal === "function") {
+        {
           const ingreso = parseFloat(reg.total) || 0;
-          // Costo: sumar costos logísticos en OTT, gastos internos en OTE
           let costo = 0;
           if (detalleActual.tipo === "OTT") {
             costo = (parseFloat(reg.encomienda_entrada_costo) || 0) +
@@ -12079,6 +12516,20 @@ async function guardarCambiosDetalle() {
           await cerrarRegistroReal(reg.numero, { ingreso: ingreso, costo: costo, horas: 0 });
         }
       } catch (e) { console.warn("cerrarRegistroReal:", e); }
+
+      // Si la OTE viene de un PRE → actualizar el estado del PRE a "pagado"
+      // para mantener la trazabilidad (el PRE ya está archivado, solo se actualiza su estado)
+      if (detalleActual.tipo === "OTE" && reg.numPresupuesto) {
+        try {
+          const pre = await dbGet("presupuestos", reg.numPresupuesto);
+          if (pre) {
+            pre.estado        = cambios.estado;   // "pagado" o "entregado"
+            pre.actualizado_at = new Date().toISOString();
+            await dbPut("presupuestos", pre);
+            _invalidateCache("all:presupuestos");
+          }
+        } catch (e) { console.warn("sync estado PRE desde OTE:", e); }
+      }
     }
 
     logEvent({
@@ -12276,17 +12727,16 @@ async function _renderAlertasWA() {
       btnWa.textContent = "💬 WhatsApp";
       btnWa.addEventListener("click", function() {
         const tel = r.raw.cliente_telefono;
-        if (typeof buildWhatsAppMessage === "function") {
-          buildWhatsAppMessage(r.estado, {
-            cliente: r.cliente_nombre,
-            equipo: r.equipo_tipo,
-            numero: r.numero,
-            total: _pesos(r.total || 0),
-            guia: r.raw.encomienda_retorno_guia || r.raw.encomienda_guia || ""
-          }).then(function(msg) {
-            openWhatsApp(tel, msg);
-          });
-        }
+        const waKey = _estadoToWaKey(r.estado || "ingresado");
+        buildWhatsAppMessage(waKey, {
+          cliente: r.cliente_nombre,
+          equipo: r.equipo_tipo,
+          numero: r.numero,
+          total: r.total || 0,
+          guia: r.raw.encomienda_retorno_guia || r.raw.encomienda_guia || ""
+        }).then(function(msg) {
+          openWhatsApp(tel, msg);
+        });
       });
       actions.appendChild(btnWa);
     }
@@ -12305,11 +12755,6 @@ async function _renderAlertasWA() {
     body.appendChild(item);
   });
 }
-
-/* ════════════════════════════════════════════════════════════════
-   FIN BLOQUE E
-   ════════════════════════════════════════════════════════════════ */
-
 
 /* ════════════════════════════════════════════════════════════════
    FIN BLOQUE E
@@ -12782,9 +13227,7 @@ function abrirFormularioTurno(turnoExistente) {
   }
 
   // Init autocompletado para el campo cliente
-  if (typeof _initAutocompletado === "function") {
-    _initAutocompletado("turno");
-  }
+  _initAutocompletado("turno");
   // Trigger score inicial
   setTimeout(_recalcTurnoScore, 100);
 
@@ -12962,15 +13405,13 @@ async function guardarTurno() {
     }
 
     // Upsert cliente
-    if (typeof upsertCliente === "function") {
-      try {
-        await upsertCliente({
+    try {
+      await upsertCliente({
           nombre: data.cliente_nombre,
           telefono: data.cliente_telefono,
           direccion: data.cliente_direccion
         }, numero);
-      } catch (e) { console.warn("upsertCliente:", e); }
-    }
+    } catch (e) { console.warn("upsertCliente:", e); }
 
     logEvent({
       type: "TURNO_" + (turnoEditandoId ? "UPDATED" : "CREATED"),
@@ -13045,15 +13486,13 @@ async function confirmarFeedbackTurno() {
     }
 
     // Cerrar registro real para el sistema de rentabilidad
-    if (typeof cerrarRegistroReal === "function") {
-      try {
-        await cerrarRegistroReal(turno.numero, {
-          ingreso: ingresoReal,
-          costo: costoReal,
-          horas: turno.horas_estimadas
-        });
-      } catch (e) { console.warn("cerrarRegistroReal:", e); }
-    }
+    try {
+      await cerrarRegistroReal(turno.numero, {
+        ingreso: ingresoReal,
+        costo: costoReal,
+        horas: turno.horas_estimadas
+      });
+    } catch (e) { console.warn("cerrarRegistroReal:", e); }
 
     logEvent({
       type: "TURNO_REALIZADO",
@@ -13831,7 +14270,7 @@ async function renderAdminDashboard() {
       '</div>';
   } catch (err) {
     console.error("renderAdminDashboard:", err);
-    body.innerHTML = '<div class="peligro">Error: ' + (err.message || err) + '</div>';
+    body.innerHTML = '<div class="peligro">Error: ' + _escapeHtml(String(err.message || err)) + '</div>';
   }
 }
 
@@ -13943,7 +14382,7 @@ async function renderAdminJefe() {
     body.innerHTML = html;
   } catch (err) {
     console.error("renderAdminJefe:", err);
-    body.innerHTML = '<div class="peligro">Error: ' + (err.message || err) + '</div>';
+    body.innerHTML = '<div class="peligro">Error: ' + _escapeHtml(String(err.message || err)) + '</div>';
   }
 }
 
@@ -14066,7 +14505,7 @@ async function renderAdminAsistente() {
     body.innerHTML = html;
   } catch (err) {
     console.error("renderAdminAsistente:", err);
-    body.innerHTML = '<div class="peligro">Error: ' + (err.message || err) + '</div>';
+    body.innerHTML = '<div class="peligro">Error: ' + _escapeHtml(String(err.message || err)) + '</div>';
   }
 }
 
@@ -14113,7 +14552,7 @@ async function renderAdminPeriodoKPIs() {
       '<div class="admin-kpi"><div class="admin-kpi-label">Ganancia $</div><div class="admin-kpi-valor acento">' + _pesos(data.ganancia) + '</div></div>' +
       '<div class="admin-kpi"><div class="admin-kpi-label">Margen %</div><div class="admin-kpi-valor">' + Math.round(data.margen * 100) + '%</div></div>';
   } catch (err) {
-    cont.innerHTML = '<div class="peligro">Error: ' + (err.message || err) + '</div>';
+    cont.innerHTML = '<div class="peligro">Error: ' + _escapeHtml(String(err.message || err)) + '</div>';
   }
 }
 
@@ -14150,7 +14589,7 @@ async function renderAdminDetallePeriodo() {
     });
     cont.innerHTML = html;
   } catch (err) {
-    cont.innerHTML = '<div class="peligro">Error: ' + (err.message || err) + '</div>';
+    cont.innerHTML = '<div class="peligro">Error: ' + _escapeHtml(String(err.message || err)) + '</div>';
   }
 }
 
@@ -14206,7 +14645,7 @@ async function renderAdminMovs() {
     });
     cont.innerHTML = html;
   } catch (err) {
-    cont.innerHTML = '<div class="peligro">Error: ' + (err.message || err) + '</div>';
+    cont.innerHTML = '<div class="peligro">Error: ' + _escapeHtml(String(err.message || err)) + '</div>';
   }
 }
 
@@ -14339,7 +14778,7 @@ async function renderAdminStock() {
     });
     cont.innerHTML = html;
   } catch (err) {
-    cont.innerHTML = '<div class="peligro">Error: ' + (err.message || err) + '</div>';
+    cont.innerHTML = '<div class="peligro">Error: ' + _escapeHtml(String(err.message || err)) + '</div>';
   }
 }
 
@@ -14419,7 +14858,7 @@ async function renderAdminAlquileres() {
     });
     cont.innerHTML = html;
   } catch (err) {
-    cont.innerHTML = '<div class="peligro">Error: ' + (err.message || err) + '</div>';
+    cont.innerHTML = '<div class="peligro">Error: ' + _escapeHtml(String(err.message || err)) + '</div>';
   }
 }
 
@@ -14468,7 +14907,7 @@ async function renderAdminClientes() {
     });
     cont.innerHTML = html;
   } catch (err) {
-    cont.innerHTML = '<div class="peligro">Error: ' + (err.message || err) + '</div>';
+    cont.innerHTML = '<div class="peligro">Error: ' + _escapeHtml(String(err.message || err)) + '</div>';
   }
 }
 
@@ -14476,14 +14915,64 @@ async function verHistorialCliente(id) {
   if (!db || !id) return;
   try {
     const c = await dbGet("clientes", id);
-    if (!c) return;
-    const hist = (c.historial || []).slice(0, 10);
-    const lines = hist.length === 0
-      ? "Sin órdenes registradas."
-      : "Últimas órdenes:\n" + hist.join("\n");
-    alert(c.nombre + "\n\n" + lines);
+    if (!c) { showToast("Cliente no encontrado", "warn"); return; }
+
+    /* Reusar o crear modal de historial de cliente */
+    let m = document.getElementById("modal-historial-cliente");
+    if (!m) {
+      m = document.createElement("div");
+      m.id = "modal-historial-cliente";
+      m.className = "modal";
+      m.innerHTML =
+        '<div class="modal-header">' +
+          '<button class="modal-close" type="button" ' +
+            'onclick="document.getElementById(\'modal-historial-cliente\').classList.remove(\'active\')">×</button>' +
+          '<div class="modal-title">👤 Historial de cliente</div>' +
+        '</div>' +
+        '<div class="modal-body" id="historial-cli-body"></div>' +
+        '<div class="modal-footer">' +
+          '<button class="btn btn-ghost btn-block" type="button" ' +
+            'onclick="document.getElementById(\'modal-historial-cliente\').classList.remove(\'active\')">Cerrar</button>' +
+        '</div>';
+      document.body.appendChild(m);
+    }
+
+    const body = document.getElementById("historial-cli-body");
+    if (body) {
+      const hist = (c.historial || []).slice(0, 20);
+      const tc = c.trabajos_count || 0;
+      let html =
+        '<div class="card">' +
+          '<div class="card-title">' + _escapeHtml(c.nombre) + '</div>' +
+          (c.cuit_raw  ? '<div class="dim txt-sm">CUIT: ' + _escapeHtml(c.cuit_raw) + '</div>' : '') +
+          (c.telefono  ? '<div class="dim txt-sm">Tel: ' + _escapeHtml(c.telefono) + '</div>' : '') +
+          (c.ciudad    ? '<div class="dim txt-sm">Ciudad: ' + _escapeHtml(c.ciudad) + '</div>' : '') +
+          '<div class="mt-6 dim txt-sm">Trabajos registrados: <strong>' + tc + '</strong></div>' +
+        '</div>';
+
+      if (hist.length > 0) {
+        html += '<div class="card"><div class="card-title">Últimas órdenes</div>';
+        hist.forEach(function(num) {
+          html +=
+            '<div class="row-sb" style="padding:8px 0;border-bottom:1px solid var(--borde);">' +
+              '<span class="mono txt-sm">' + _escapeHtml(num) + '</span>' +
+              '<button class="btn btn-ghost btn-sm" type="button" ' +
+                'onclick="document.getElementById(\'modal-historial-cliente\').classList.remove(\'active\');' +
+                'setTimeout(function(){abrirModalDetalle(\'' + _escapeHtml(num) + '\');},100);">' +
+                'Ver →' +
+              '</button>' +
+            '</div>';
+        });
+        html += '</div>';
+      } else {
+        html += '<div class="card dim txt-sm">Sin órdenes registradas.</div>';
+      }
+      body.innerHTML = html;
+    }
+    m.classList.add("active");
   } catch (err) {
     console.warn("verHistorialCliente:", err);
+    showToast("Error al cargar historial", "error");
   }
 }
 
@@ -14501,7 +14990,10 @@ async function renderAdminAuditLog() {
       logs = logs.filter(function(l) { return l.type === filtro; });
     }
     logs.sort(function(a, b) {
-      return (b.timestamp || b.id || 0) - (a.timestamp || a.id || 0);
+      /* logEvent guarda `ts` (ISO string). Soporte para ambos por compatibilidad con registros viejos. */
+      const ta = a.ts || a.timestamp || "";
+      const tb = b.ts || b.timestamp || "";
+      return tb.localeCompare(ta);
     });
     logs = logs.slice(0, 100);
 
@@ -14517,12 +15009,16 @@ async function renderAdminAuditLog() {
       MANUAL_EXPENSE_CREATED: "💸", EXPENSE_REGISTERED: "💸",
       VIATIC_REGISTERED: "⛽", SUGGESTION_APPLIED: "💡",
       ORDER_UPDATED: "✏️", TURNO_UPDATED: "✏️",
-      PAYMENT_RECEIVED: "💵"
+      PAYMENT_RECEIVED: "💵", APP_START: "🚀",
+      SYSTEM_RESET: "🔴", BACKUP_CREATED: "💾", BACKUP_RESTORED: "📥",
+      FINANCE_MOVEMENT_CREATED: "💳"
     };
     let html = "";
     logs.forEach(function(l) {
       const icon = iconos[l.type] || "•";
-      const time = l.timestamp ? new Date(l.timestamp).toLocaleString("es-AR", {
+      /* Leer ts o timestamp (compatibilidad) */
+      const rawTs = l.ts || l.timestamp || null;
+      const time = rawTs ? new Date(rawTs).toLocaleString("es-AR", {
         day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
       }) : "—";
       html += '<div class="audit-row">' +
@@ -14533,7 +15029,7 @@ async function renderAdminAuditLog() {
     });
     cont.innerHTML = html;
   } catch (err) {
-    cont.innerHTML = '<div class="peligro">Error: ' + (err.message || err) + '</div>';
+    cont.innerHTML = '<div class="peligro">Error: ' + _escapeHtml(String(err.message || err)) + '</div>';
   }
 }
 
@@ -14603,7 +15099,8 @@ async function renderAdmin() {
     fechaEl.value = new Date().toISOString().slice(0,10);
   }
 
-  // Render de todas las secciones (en paralelo)
+  // Render de todas las secciones (en paralelo, con catch individual)
+  // Si una falla, las demás se renderizan igual
   await Promise.all([
     renderAdminDashboard(),
     renderAdminJefe(),
@@ -14615,7 +15112,11 @@ async function renderAdmin() {
     renderAdminAlquileres(),
     renderAdminClientes(),
     renderAdminAuditLog()
-  ]);
+  ].map(function(p) {
+    return p.catch(function(err) {
+      console.error("[renderAdmin] sección falló:", err);
+    });
+  }));
 }
 
 /* ════════════════════════════════════════════════════════════════
@@ -14646,9 +15147,415 @@ showTab = function(name) {
     cargarBasePeriodos();
     actualizarInfoSistema();
     getCfg("last_backup_ts").then(actualizarLastBackupLabel);
+    /* Cargar plantillas al entrar al tab config */
+    setTimeout(function() { _renderPlantillasList(); }, 100);
   }
 };
 
+
+/* ════════════════════════════════════════════════════════════════
+   MÓDULO PLANTILLAS INTELIGENTES
+   ════════════════════════════════════════════════════════════════
+   Almacena en IndexedDB store "config" con clave "plantillas_v1".
+   Cada plantilla: { id, categoria, texto, usos, creada_at }
+   Categorías: diagnostico | trabajo | material | falla | observacion
+
+   Uso operativo:
+     1. Usuario abre campo de texto (textarea) en cualquier formulario
+     2. Toca una plantilla → el texto se inserta/appende al campo activo
+     3. El sistema incrementa el contador de usos
+     4. Las más usadas aparecen primero (con borde dorado)
+   ════════════════════════════════════════════════════════════════ */
+
+let _plantillasCatActiva = "diagnostico";
+
+/* PLANTILLAS DEFAULT — se cargan si no hay ninguna guardada */
+const PLANTILLAS_DEFAULT = [
+  /* Diagnósticos */
+  { categoria: "diagnostico", texto: "IGBT en corto circuito" },
+  { categoria: "diagnostico", texto: "Capacitores del bus DC inflados/dañados" },
+  { categoria: "diagnostico", texto: "Driver de gate sin señal de disparo" },
+  { categoria: "diagnostico", texto: "Ventilador trabado / sin giro" },
+  { categoria: "diagnostico", texto: "Termistor NTC defectuoso — lectura de temperatura errónea" },
+  { categoria: "diagnostico", texto: "Bobina de inductancia en corto" },
+  { categoria: "diagnostico", texto: "Placa de control sin alimentación auxiliar" },
+  { categoria: "diagnostico", texto: "Puente rectificador dañado" },
+  /* Fallas */
+  { categoria: "falla", texto: "No regula amperaje" },
+  { categoria: "falla", texto: "No enciende / sin display" },
+  { categoria: "falla", texto: "Apaga en caliente (protección térmica activa)" },
+  { categoria: "falla", texto: "Arco inestable / soldadura irregular" },
+  { categoria: "falla", texto: "Error E01 — sobretemperatura" },
+  { categoria: "falla", texto: "Error E02 — sobrevoltaje de red" },
+  { categoria: "falla", texto: "Error E03 — sobrecorriente de salida" },
+  { categoria: "falla", texto: "Ruido excesivo al soldar" },
+  { categoria: "falla", texto: "No traba el arco — falla de encendido" },
+  /* Trabajos */
+  { categoria: "trabajo", texto: "Reemplazo de IGBTs y drivers de gate" },
+  { categoria: "trabajo", texto: "Cambio de capacitores del bus DC" },
+  { categoria: "trabajo", texto: "Reemplazo de ventilador de refrigeración" },
+  { categoria: "trabajo", texto: "Limpieza profunda con aire comprimido" },
+  { categoria: "trabajo", texto: "Revisión y ajuste de calibración de corriente" },
+  { categoria: "trabajo", texto: "Reemplazo de placa de control" },
+  { categoria: "trabajo", texto: "Soldadura de pistas de PCB" },
+  /* Materiales */
+  { categoria: "material", texto: "IGBT 20N60 (par complementario)" },
+  { categoria: "material", texto: "Capacitor electrolítico 400V 470uF" },
+  { categoria: "material", texto: "Ventilador 12V DC 120x120mm" },
+  { categoria: "material", texto: "Pasta térmica disipadora" },
+  { categoria: "material", texto: "Fusible de entrada 20A 500V" },
+  { categoria: "material", texto: "Optoacoplador PC817" },
+  /* Observaciones */
+  { categoria: "observacion", texto: "Equipo recibido con daño externo — documentado con fotos" },
+  { categoria: "observacion", texto: "Cliente informado: plazo estimado sujeto a disponibilidad de repuestos" },
+  { categoria: "observacion", texto: "Garantía no aplica por intervención de terceros previa" },
+  { categoria: "observacion", texto: "Se realiza diagnóstico sin cargo con cotización previa" }
+];
+
+/* _cargarPlantillas() → Promise<Array> */
+async function _cargarPlantillas() {
+  if (!db) return [];
+  try {
+    const rec = await dbGet("config", "plantillas_v1");
+    if (rec && Array.isArray(rec.value) && rec.value.length > 0) {
+      return rec.value;
+    }
+    /* Primera vez: guardar defaults */
+    const defaults = PLANTILLAS_DEFAULT.map(function(p, i) {
+      return {
+        id: "p_" + Date.now() + "_" + i,
+        categoria: p.categoria,
+        texto: p.texto,
+        usos: 0,
+        creada_at: new Date().toISOString()
+      };
+    });
+    await dbPut("config", { key: "plantillas_v1", value: defaults });
+    return defaults;
+  } catch(e) {
+    console.warn("_cargarPlantillas:", e);
+    return [];
+  }
+}
+
+/* _guardarPlantillas(lista) → Promise */
+async function _guardarPlantillas(lista) {
+  if (!db) return;
+  return dbPut("config", { key: "plantillas_v1", value: lista });
+}
+
+/* plantillasFiltrar(cat) — cambia categoría activa y re-renderiza */
+function plantillasFiltrar(cat) {
+  _plantillasCatActiva = cat;
+  /* Actualizar tabs */
+  const tabs = document.querySelectorAll("#plantillas-tabs .tab-inner");
+  for (let i = 0; i < tabs.length; i++) {
+    tabs[i].classList.toggle("active", tabs[i].getAttribute("data-cat") === cat);
+  }
+  _renderPlantillasList();
+}
+
+/* _renderPlantillasList() — renderiza la lista de plantillas de la cat activa */
+async function _renderPlantillasList() {
+  const cont = document.getElementById("plantillas-lista");
+  if (!cont) return;
+  const todas = await _cargarPlantillas();
+  const filtradas = todas
+    .filter(function(p) { return p.categoria === _plantillasCatActiva; })
+    .sort(function(a, b) { return (b.usos || 0) - (a.usos || 0); });
+
+  cont.innerHTML = "";
+  if (filtradas.length === 0) {
+    cont.innerHTML = '<div class="dim txt-sm" style="padding:8px;">Sin plantillas en esta categoría. Agregá una abajo.</div>';
+    return;
+  }
+  filtradas.forEach(function(p) {
+    const chip = document.createElement("div");
+    chip.className = "plantilla-chip" +
+      (p.usos >= 10 ? " uso-alto" : p.usos >= 3 ? " uso-medio" : "");
+
+    const txt = document.createElement("span");
+    txt.className = "plantilla-chip-texto";
+    txt.textContent = p.texto;
+
+    const uso = document.createElement("span");
+    uso.className = "plantilla-chip-uso";
+    uso.textContent = p.usos > 0 ? "×" + p.usos : "";
+
+    const del = document.createElement("button");
+    del.className = "plantilla-chip-del";
+    del.type = "button";
+    del.textContent = "✕";
+    del.title = "Eliminar plantilla";
+    del.addEventListener("click", function(e) {
+      e.stopPropagation();
+      _eliminarPlantilla(p.id);
+    });
+
+    chip.appendChild(txt);
+    chip.appendChild(uso);
+    chip.appendChild(del);
+    /* Tap en la chip → insertar en campo activo */
+    chip.addEventListener("click", function() {
+      _usarPlantilla(p);
+    });
+    cont.appendChild(chip);
+  });
+}
+
+/* _usarPlantilla(p) — inserta el texto en el último campo activo */
+function _usarPlantilla(p) {
+  const target = _plantillaGetTarget();
+  if (target) {
+    const cur = target.value;
+    const sep = cur && !cur.endsWith("\n") ? "\n" : "";
+    target.value = cur + sep + p.texto;
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+    target.focus();
+    /* Scroll al final */
+    target.scrollTop = target.scrollHeight;
+    showToast("✓ Plantilla insertada", "success");
+  } else {
+    /* Sin target: copiar al portapapeles */
+    _waCopiar(p.texto, false);
+    showToast("📋 Texto copiado (no hay campo activo)", "info");
+  }
+  /* Incrementar usos */
+  _cargarPlantillas().then(function(lista) {
+    const idx = lista.findIndex(function(x) { return x.id === p.id; });
+    if (idx >= 0) {
+      lista[idx].usos = (lista[idx].usos || 0) + 1;
+      _guardarPlantillas(lista);
+    }
+  });
+}
+
+/* _plantillaTarget — último textarea/input con foco en los formularios */
+let _lastActiveField = null;
+document.addEventListener("focusin", function(e) {
+  const el = e.target;
+  if (el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT") &&
+      el.id !== "nueva-plantilla-texto") {
+    _lastActiveField = el;
+  }
+}, true);
+
+function _plantillaGetTarget() {
+  /* Si hay un campo activo visible dentro de un modal abierto, usar ese */
+  if (_lastActiveField && document.body.contains(_lastActiveField)) {
+    const modal = _lastActiveField.closest(".modal.active");
+    if (modal) return _lastActiveField;
+  }
+  return null;
+}
+
+/* agregarPlantilla() — desde el formulario del panel config */
+async function agregarPlantilla() {
+  const catEl  = document.getElementById("nueva-plantilla-cat");
+  const texEl  = document.getElementById("nueva-plantilla-texto");
+  if (!catEl || !texEl) return;
+  const cat    = catEl.value;
+  const texto  = (texEl.value || "").trim();
+  if (!texto) {
+    showToast("⚠️ Escribí el texto de la plantilla", "warn");
+    texEl.focus();
+    return;
+  }
+  const lista = await _cargarPlantillas();
+  /* Evitar duplicados exactos en la misma categoría */
+  const existe = lista.some(function(p) {
+    return p.categoria === cat && p.texto.toLowerCase() === texto.toLowerCase();
+  });
+  if (existe) {
+    showToast("Ya existe una plantilla igual en esta categoría", "warn");
+    return;
+  }
+  lista.push({
+    id:          "p_" + Date.now(),
+    categoria:   cat,
+    texto:       texto,
+    usos:        0,
+    creada_at:   new Date().toISOString()
+  });
+  await _guardarPlantillas(lista);
+  texEl.value = "";
+  /* Cambiar a la cat recién agregada */
+  _plantillasCatActiva = cat;
+  plantillasFiltrar(cat);
+  showToast("✓ Plantilla agregada", "success");
+}
+
+/* _eliminarPlantilla(id) */
+async function _eliminarPlantilla(id) {
+  const lista = await _cargarPlantillas();
+  const nueva = lista.filter(function(p) { return p.id !== id; });
+  await _guardarPlantillas(nueva);
+  _renderPlantillasList();
+  showToast("Plantilla eliminada", "info");
+}
+
+/* Función global para abrir plantillas desde cualquier formulario
+   Muestra un modal rápido con las plantillas más relevantes según contexto */
+function abrirPlantillasRapidas(categoriaHint) {
+  /* Si hay un modal de config abierto, mostrar directamente en config */
+  showTab("config");
+  setTimeout(function() {
+    _plantillasCatActiva = categoriaHint || "diagnostico";
+    plantillasFiltrar(_plantillasCatActiva);
+    /* Scroll al section de plantillas */
+    const sec = document.querySelector("[data-cfg-title='🔖 Plantillas Inteligentes']");
+    if (sec) {
+      sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      /* Abrir si está colapsado */
+      const wrap = sec.closest(".collapsible");
+      if (wrap && !wrap.classList.contains("open")) {
+        wrap.classList.add("open");
+      }
+    }
+  }, 200);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   FIN MÓDULO PLANTILLAS INTELIGENTES
+   ════════════════════════════════════════════════════════════════ */
+
+
+/* ════════════════════════════════════════════════════════════════
+   ANTI DOBLE TAP — protección global para botones críticos
+   ════════════════════════════════════════════════════════════════
+   _btnGuard(btn, fn, opts) — envuelve una función async en un guard
+   que deshabilita el botón durante la ejecución y lo libera
+   siempre en finally (incluso si hay error).
+
+   opts:
+     loadingText  → texto mientras ejecuta (default: "...")
+     minMs        → tiempo mínimo bloqueado en ms (default: 0)
+
+   Uso directo en handlers onclick:
+     onclick="_btnGuard(this, guardarOTT)"
+   O para wrappers:
+     const fn = _guardFn(guardarOTT, boton)
+
+   Variante: _guardFn(asyncFn) retorna una función guardeada
+   que se puede asignar como onclick sin perder el contexto.
+   ════════════════════════════════════════════════════════════════ */
+
+const _btnLocks = new WeakMap();
+
+function _btnGuard(btn, fn, opts) {
+  /* Si ya está ejecutando, ignorar */
+  if (!btn || _btnLocks.get(btn)) return;
+  opts = opts || {};
+  const loadingText = opts.loadingText !== undefined ? opts.loadingText : null;
+  const originalText = btn.textContent;
+  const originalDisabled = btn.disabled;
+
+  _btnLocks.set(btn, true);
+  btn.disabled = true;
+  if (loadingText !== null) btn.textContent = loadingText;
+  btn.style.opacity = "0.6";
+
+  const start = Date.now();
+
+  function release() {
+    const elapsed = Date.now() - start;
+    const delay = Math.max(0, (opts.minMs || 0) - elapsed);
+    setTimeout(function() {
+      _btnLocks.delete(btn);
+      btn.disabled = originalDisabled;
+      if (loadingText !== null) btn.textContent = originalText;
+      btn.style.opacity = "";
+    }, delay);
+  }
+
+  try {
+    var result = fn();
+    /* Si es async (retorna Promise), liberar en then/catch */
+    if (result && typeof result.then === "function") {
+      result.then(release, release);
+    } else {
+      release();
+    }
+  } catch(e) {
+    release();
+    throw e;
+  }
+}
+
+/* _modalReady(modalEl, fn, maxMs) — ejecuta fn() en el próximo frame
+   pintado DESPUÉS de que el modal ya esté visible (display:flex).
+   Reemplaza setTimeout(fn, 250) por una espera real basada en
+   requestAnimationFrame doble (garantiza que el browser pintó).
+   maxMs: timeout de escape en ms (default: 2000) para evitar loop
+   infinito si el modal nunca aparece por algún error. */
+function _modalReady(modalEl, fn, maxMs) {
+  if (!modalEl) { fn(); return; }
+  maxMs = maxMs || 2000;
+  const deadline = Date.now() + maxMs;
+  function waitVisible() {
+    if (Date.now() > deadline) {
+      /* Timeout de escape: ejecutar de todos modos para no dejar el
+         flujo bloqueado. En este punto algo falló antes (modal no se abrió). */
+      console.warn("[_modalReady] timeout esperando modal:", modalEl.id);
+      fn();
+      return;
+    }
+    if (getComputedStyle(modalEl).display !== "none") {
+      /* Esperar dos frames para que el layout y el scroll estén listos */
+      requestAnimationFrame(function() {
+        requestAnimationFrame(fn);
+      });
+    } else {
+      requestAnimationFrame(waitVisible);
+    }
+  }
+  waitVisible();
+}
+
+/* ════════════════════════════════════════════════════════════════
+   FIN ANTI DOBLE TAP
+   ════════════════════════════════════════════════════════════════ */
+
+
+/* ── Debounce para búsquedas ─────────────────────────────────────
+   renderPanelPrincipal() y renderAdminClientes() son operaciones
+   costosas (múltiples dbGetAll). No deben ejecutarse en cada tecla.
+   Estos helpers reemplazan los oninput="renderX()" directos. */
+let _panelSearchTimer = null;
+function _onPanelSearch() {
+  clearTimeout(_panelSearchTimer);
+  _panelSearchTimer = setTimeout(renderPanelPrincipal, 220);
+}
+
+let _clientesSearchTimer = null;
+function _onClientesSearch() {
+  clearTimeout(_clientesSearchTimer);
+  _clientesSearchTimer = setTimeout(renderAdminClientes, 220);
+}
+
+/* _pruneSystemLogs(maxEntries) — elimina los registros más viejos de system_logs
+   manteniendo solo los últimos `maxEntries`. Corre diferido en background.
+   Nunca bloquea la UI ni propaga errores. */
+async function _pruneSystemLogs(maxEntries) {
+  if (!db) return;
+  maxEntries = maxEntries || 500;
+  try {
+    const all = await dbGetAll("system_logs", false);
+    if (all.length <= maxEntries) return;
+    /* Ordenar ascendente por id (autoIncrement) — los más pequeños son los más viejos */
+    all.sort(function(a, b) { return (a.id || 0) - (b.id || 0); });
+    const toDelete = all.slice(0, all.length - maxEntries);
+    for (const rec of toDelete) {
+      if (rec.id) await dbDelete("system_logs", rec.id);
+    }
+    if (ELECTROMEL_DEBUG) {
+      console.log("[pruneSystemLogs] eliminados:", toDelete.length,
+                  "— quedan:", maxEntries);
+    }
+  } catch (e) {
+    console.warn("[pruneSystemLogs]:", e);
+  }
+}
 
 /* ──────────────────────────────────────────────────────────────
    INICIALIZACIÓN
@@ -14679,6 +15586,10 @@ function init() {
 
     // Chequear si falta backup semanal (toast no invasivo)
     setTimeout(_checkAutoBackup, 1500);
+
+    // Purgar system_logs viejos (max 500 entradas) para evitar crecimiento ilimitado
+    // Se ejecuta diferido para no impactar el arranque
+    setTimeout(function() { _pruneSystemLogs(500).catch(function(){}); }, 4000);
 
     // Log de arranque
     logEvent({ type: "APP_START", message: "ELECTROMEL iniciado v" + DB_VERSION });
